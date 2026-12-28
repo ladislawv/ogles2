@@ -2557,7 +2557,7 @@ were written on, read that section's "Another machine" first.
    - **Owed on the Pi 3 card still:** the upload package, `p5-1`, Quake III with `r_swapInterval 1` and
      destroyed against preserved.
 
-## 11. Plan: ogles3 1.1's work in this library (2026-12-28; steps 1 to 4 done, step 5 written)
+## 11. Plan: ogles3 1.1's work in this library (2026-12-28; steps 1 to 7 written, step 8 under way)
 
 ogles3 grew from this library's Pi 4 code. Its release 1.1 (December 2026) has fixes and speed work, made since November, in code
 that is still the same here. This section says what comes over, in which order, and how each part is checked. Only code was
@@ -2897,6 +2897,8 @@ Done:
     each index type, names and values that are none, and `TEST=mesh`'s layouts prepared. Two libraries broken on purpose (a kept copy's job mark
     lost) fail it; ogles3's version of the test would not have found that, as it changes nothing between a prepare and the job's end.
   - `ogles2.doc`, `GettingStarted.txt` and the header have them. For step 9: `m10-1`, and `perf-1`'s `meshfirst` and `texfirst`.
+- **Step 6 is done** (2026-12-28). Pi 4 card: m2-4, m4-1, m5-1, m6-6, m6-8, m6-10, m7-2, m7-4, m7-5, m10-1 and m10-2 without a failure, m2-5's 14
+  pictures identical.
 
 **Step 7, extensions.** ogles3 lists 53 in an ES 2.0 context, this library 33.
 - Now, in this order: `OES_vertex_array_object`, `EXT_unpack_subimage`, `EXT_map_buffer_range`, `EXT_multi_draw_arrays`, `KHR_debug`
@@ -2922,10 +2924,22 @@ Done, each with a part of the new test `tests/m11_ext` (package `m11-1`), for bo
   `TEST=debug`: 10 checks.
 - **A fault found by it, fixed:** `glIsRenderbuffer` said no in a context that shares objects and had made no framebuffer of its own yet (it asked
   that context's own state). In ogles2 1.3.3 and in ogles3 1.1 too (`fbo.c`).
+- **Step 7 is done** (2026-12-28). Pi 4 card, all with the library as it stood then: m11-1, m2-4, m4-1, m5-1, m6-6, m6-8, m6-10, m7-2 to m7-6, m8-1, m9-1, m10-1
+  and m10-2 without a failure, m2-5's pictures identical; m1-5 failed one check, an older fault (step 8). `drawbench` against step 6's library: no
+  line moved by more than the same code built twice does.
 
 **Step 8, the whole check on the Pi 4 card.** Step 0's list again and `m10-1`; dEQP-GLES2 whole with the PC compiling (about 80
 minutes; expected: §10's known cases); m2-5's pictures the same byte for byte; the SDL packages (m6-3, m6-4, m7-7, m7-8); `m1_soak`;
 the speed table against beta 3, into this section.
+
+- **A fault found, fixed (2026-12-28): a new screen buffer's first frame could show pieces of the screen before.** With `OGLES2/Buffers` 2 or 3
+  AllocScreenBuffer's bitmaps start in fast memory; the GPU draws the first frame there, and at the first flip rtg.library copies it into the
+  card's memory with the CPU, whose cache may still have lines from before the render. m1-5's `999999` in 2 of 13 runs (the first time put down to
+  the test's own reading). In beta 3 too, and by the code in ogles2 1.3.3 and ogles3 1.1. Now those lines are dropped before a buffer's first
+  flip (`before_first_flip`), about 40 us twice in a context's life. Checked with a library that reads the whole buffer into the cache before each
+  render: 30 to 40 % of the first two frames wrong without the fix, 7 pixels with it, on the last cache line, which other memory shares: not
+  to be helped from here, and one frame. `m1_clear` leaves those end pixels out.
+- **The VC4 key check** (`tests/pi3/keys`) knows the emulations' keys, which it had counted as 12 failures since P3: 0 now.
 
 ### 11.4 Step 9: the Pi 3 card, everything in one go
 

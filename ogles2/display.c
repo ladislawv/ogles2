@@ -928,6 +928,22 @@ static void flip_shown(struct OGLES2Display *d, struct timerequest *tr, int b)
     PutMsg(d->sb_port, &d->fl_shown[b]);
 }
 
+/* A new buffer starts in fast memory, where the GPU draws its first frame, and
+ * its first flip has rtg.library copy it into the card's, with the CPU: what
+ * the CPU's cache still has of it from before that render (AllocScreenBuffer's
+ * copy of the screen, a line it shares with other memory) is dropped first.
+ * Else that frame showed the new screen's grey in places (A1200, 2026-12-28,
+ * m1_clear: pixels at the picture's end; with the whole buffer read into the
+ * cache before the render, two fifths of it). Left: the line at its end that
+ * other memory shares, up to 15 pixels, if the CPU wrote there during the
+ * render. Later the display alone reads the buffer. */
+static void before_first_flip(struct OGLES2Display *d, int b)
+{
+    ULONG len = d->bprow * d->height;
+    if (!(d->fl_flipped & (1 << b)) && d->sb_base[b])
+        CachePostDMA((APTR)d->sb_base[b], &len, 0);
+}
+
 /* ChangeScreenBuffer on the flip task. rtg.library keeps its lock while the
  * call sleeps to the blank, and LockBitMap on the program's task waited for
  * it: 5.6 ms a lock in Doom 3 (2026-12-05). So the next buffer's address is
@@ -959,6 +975,7 @@ static BOOL flip_call(struct OGLES2Display *d, int b)
     d->fl_next_bprow = bprow;
     d->fl_calling = base != 0;
     Permit();
+    before_first_flip(d, b);
     ogles2_flip_trace('c', b);
     t0 = ogles2_clock_us();
     ok = ChangeScreenBuffer(d->screen, d->sb[b]) != 0;
@@ -1219,6 +1236,7 @@ static void close_buffers(struct OGLES2Display *d)
     d->sb_lock_us = 0;
     for (k = 0; k < 3; k++)
         d->sb_base[k] = 0;
+    d->fl_flipped = 0;
     FreeVec(d->sb_port);
     d->sb_port = 0;
     for (k = 0; k < 3; k++) {
@@ -1323,6 +1341,7 @@ void ogles2_display_flip(struct OGLES2Display *d, BOOL preserve, BOOL wait, UBYT
         ogles2_flip_trace('q', b);
         Signal(d->fl_task, SIGBREAKF_CTRL_E);
     } else {
+        before_first_flip(d, b);
         ok = ChangeScreenBuffer(d->screen, d->sb[b]) != 0;
         if (!ok) {
             /* An earlier flip still under way: once all are done, again. */
@@ -1335,6 +1354,7 @@ void ogles2_display_flip(struct OGLES2Display *d, BOOL preserve, BOOL wait, UBYT
         }
         d->sb_pend_safe[b] = d->sb_pend_disp[b] = d->sb_pend_show[b] = TRUE;
         d->sb_shown = (UBYTE)b;
+        d->fl_flipped |= (UBYTE)(1 << b);
     }
     d->sb_flips++;
     d->sb_cur = (UBYTE)((b + 1) % d->nbuf);
@@ -1695,7 +1715,8 @@ BOOL ogles2_display_lock(struct OGLES2Display *d)
  * cache then, M6) and invalidates them after, while locked (exec's rule for
  * a device writing memory). A fullscreen screen (ours, or the one a window
  * is all of) is read by the display, not the CPU: ogles2_display_read
- * invalidates what it reads. */
+ * invalidates what it reads, and before_first_flip a new buffer that the CPU
+ * is about to copy. */
 void ogles2_display_dma(struct OGLES2Display *d, BOOL after)
 {
     ULONG len;

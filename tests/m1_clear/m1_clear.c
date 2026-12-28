@@ -58,6 +58,7 @@ struct readback {
     struct RastPort *rp; /* window or screen rastport, or one over the bitmap */
     int x0, y0;          /* inner origin (window borders) */
     int w, h;
+    int ends;            /* pixels not looked at, at the bitmap's first byte and its last */
     struct RastPort own;
 };
 
@@ -81,8 +82,7 @@ static int near(ULONG a, ULONG b)
 /* The GPU writes a full screen's buffers past the CPU's caches and the
  * library leaves it at that (only the display reads them:
  * ogles2/display.c, ogles2_display_dma): the CPU may still have a buffer's
- * lines from before (2026-12-28: 999999, the new screen's grey, in the
- * second buffer). Emu68's call writes out what the CPU changed itself. */
+ * lines from before. Emu68's call writes out what the CPU changed itself. */
 static void fresh(struct readback *r)
 {
     ULONG bprow = 0, base = 0, len;
@@ -95,16 +95,22 @@ static void fresh(struct readback *r)
     UnLockBitMap(lock);
 }
 
+/* A new screen buffer's first frame is drawn in fast memory: other memory
+ * shares the cache lines at its ends, and a CPU write there can put the new
+ * screen's grey back (display.c, before_first_flip; 999999 here twice on
+ * 2026-12-28). */
+#define SHARED 16
+
 /* Centre and four corners must all show colour want. */
 static int shows(struct readback *r, ULONG want, ULONG *got)
 {
     int px[5], py[5], i;
     fresh(r);
     px[0] = r->w / 2;  py[0] = r->h / 2;
-    px[1] = 0;         py[1] = 0;
+    px[1] = r->ends;   py[1] = 0;
     px[2] = r->w - 1;  py[2] = 0;
     px[3] = 0;         py[3] = r->h - 1;
-    px[4] = r->w - 1;  py[4] = r->h - 1;
+    px[4] = r->w - 1 - r->ends; py[4] = r->h - 1;
     for (i = 0; i < 5; i++) {
         *got = ReadRGBPixel(r->rp, (UWORD)(r->x0 + px[i]), (UWORD)(r->y0 + py[i])) & 0xFFFFFF;
         if (!near(*got, want))
@@ -217,7 +223,7 @@ static void finish_kind(const char *kind, void *ctx, ULONG mem_before)
 static void test_own_window(void)
 {
     ULONG err = 0, w = 0, h = 0, before = AvailMem(MEMF_ANY);
-    struct readback r;
+    struct readback r = {0};
     struct Window *win = 0;
     void *ctx = aglCreateContextTags2(&err, OGLES2_CCT_DEPTH, 16, OGLES2_CCT_PISTORM_WIDTH, 320,
                                       OGLES2_CCT_PISTORM_HEIGHT, 240, OGLES2_CCT_GET_WIDTH,
@@ -248,7 +254,7 @@ static void test_own_window(void)
 static void test_adopted_window(void)
 {
     ULONG err = 0, before;
-    struct readback r;
+    struct readback r = {0};
     void *ctx;
     struct Window *win = OpenWindowTags(0, WA_InnerWidth, 300, WA_InnerHeight, 200, WA_Left, 60,
                                         WA_Top, 60, WA_Title, (ULONG) "m1_clear: application window",
@@ -279,7 +285,7 @@ static void test_adopted_window(void)
 static void test_bitmap(void)
 {
     ULONG err = 0, before;
-    struct readback r;
+    struct readback r = {0};
     void *ctx;
     struct BitMap *bm = AllocBitMap(256, 128, 32,
                                     BMF_MINPLANES | BMF_SPECIALFMT | SHIFT_PIXFMT(PIXFMT_BGRA32), 0);
@@ -328,7 +334,7 @@ static ULONG find_mode(void)
 static void test_fullscreen(void)
 {
     ULONG err = 0, w = 0, h = 0, before = AvailMem(MEMF_ANY);
-    struct readback r;
+    struct readback r = {0};
     void *ctx;
     ULONG mode = find_mode();
     struct Window *win;
@@ -357,6 +363,7 @@ static void test_fullscreen(void)
         r.x0 = r.y0 = 0;
         r.w = (int)w;
         r.h = (int)h;
+        r.ends = SHARED;
     }
     run_kind("fullscreen", ctx, &r);
     finish_kind("fullscreen", ctx, before);
@@ -370,7 +377,7 @@ static void test_screen_window(void)
 {
     static const ULONG depths[2] = {24, 32};
     ULONG err = 0, before, w = 0, h = 0, mode = find_mode();
-    struct readback r;
+    struct readback r = {0};
     struct Screen *scr = 0;
     struct Window *win, *small;
     void *ctx;
@@ -419,6 +426,7 @@ static void test_screen_window(void)
     r.x0 = r.y0 = 0;
     r.w = (int)w;
     r.h = (int)h;
+    r.ends = SHARED;
     run_kind("screen window", ctx, &r);
 
     /* glReadPixels from the screen: a clear not yet swapped. */
@@ -437,7 +445,7 @@ static void test_screen_window(void)
     if (!small) {
         check(0, "open a 320x200 window on the screen", "screen window");
     } else {
-        struct readback rs;
+        struct readback rs = {0};
         w = h = 0;
         aglSetParamsTags2(OGLES2_CCT_WINDOW, (ULONG)small, OGLES2_CCT_GET_WIDTH, (ULONG)&w,
                           OGLES2_CCT_GET_HEIGHT, (ULONG)&h, TAG_DONE);
