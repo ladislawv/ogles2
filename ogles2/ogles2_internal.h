@@ -680,6 +680,8 @@ struct OGLES2Context
     BOOL swap_preserve;             /* OGLES2_CCT_PISTORM_SWAP_BEHAVIOR: aglSwapBuffers keeps the colour;
                                      * otherwise it discards it, as above (frame.c, context.c) */
     ULONG t_draw;                   /* the clock at the draw's start, when timed (OGLES2_PROBE_TIMED) */
+    struct OGLES2Framebuffer *fb_made; /* the object the fb_* fields were made for (ogles2_fb_update) */
+    ULONG fb_made_gen;              /* and fbo.c's change count then */
 };
 
 #define OGLES2_DISCARD_COLOR   1
@@ -856,6 +858,8 @@ void ogles2_texture_hidden_free(struct OGLES2Context *ctx, struct OGLES2Texture 
 /* fbo.c */
 void ogles2_fb_update(struct OGLES2Context *ctx);       /* the fb_* fields from the binding */
 GLenum ogles2_fb_status(struct OGLES2Context *ctx);     /* of the draw framebuffer */
+/* Something a framebuffer object's completeness depends on changed (an attached texture's image) */
+void ogles2_fbo_changed(void);
 BOOL ogles2_fb_ready(struct OGLES2Context *ctx);        /* complete; else GL_INVALID_FRAMEBUFFER_OPERATION */
 BOOL ogles2_fbo_target(struct OGLES2Context *ctx, struct OGLES2Framebuffer *fb, BOOL surfaces,
                        struct OGLES2Target *t);

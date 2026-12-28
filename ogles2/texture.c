@@ -177,6 +177,10 @@ static void before_change_ex(struct OGLES2Context *ctx, struct OGLES2TexState *t
      * the level count without a new GPU copy. */
     t->st_own = FALSE;
     t->st_gen = 0;
+    /* Attached somewhere: the framebuffers that hold it are checked again
+     * at their next draw (fbo.c's fb_gen). */
+    if (t->fbo_refs)
+        ogles2_fbo_changed();
     /* An open job draws into it (a framebuffer object's colour image), any
      * member's of the share group: rendered first. Then the RAM copies are
      * made current. */

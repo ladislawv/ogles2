@@ -101,7 +101,22 @@ struct OGLES2Framebuffer
     v3d_mem pool_alloc, pool_state; /* tile pools of its own when bigger than the context's */
     ULONG pool_tiles;
     BOOL want_own_pools;            /* job.c's queue: pools of its own from its next job on */
+    ULONG complete_gen;             /* fb_gen when last found complete (ogles2_fb_ready); 0: not yet */
 };
+
+/* A count of the changes a framebuffer object's completeness and the
+ * context's fb_* fields depend on: any framebuffer's attachments and draw
+ * buffers, any renderbuffer's storage, and the images of a texture attached
+ * anywhere (texture.c). While it stays, a complete object is not checked
+ * again at every draw (ogles2_fb_ready; ogles3's 2f97b56: about 3 us a
+ * draw). One count for all contexts and tasks: a lost increment of two at
+ * once still changes it. */
+static ULONG fb_gen = 1;
+
+void ogles2_fbo_changed(void)
+{
+    fb_gen++;
+}
 
 struct OGLES2FboState
 {
@@ -259,6 +274,7 @@ static BOOL is_color(GLenum f)
  * render into an object finishes first (M6 overlap). */
 static void before_fb_change(struct OGLES2Context *ctx, struct OGLES2Framebuffer *fb)
 {
+    fb_gen++;
     if (ctx->job_open && ctx->job_fb == fb && fb)
         ogles2_job_flush(ctx, FALSE);
     if (ctx->pend && (ctx->pend_fb || (ctx->pp_active && ctx->pp_fb))) /* either render into an object */
@@ -270,6 +286,7 @@ static void before_rb_change(struct OGLES2Context *ctx, struct OGLES2Renderbuffe
 {
     struct OGLES2Framebuffer *fb = ctx->job_fb;
     int a;
+    fb_gen++;
     if (ctx->pend && (ctx->pend_fb || (ctx->pp_active && ctx->pp_fb)))
         ogles2_job_finish(ctx);
     if (!ctx->job_open || !fb)
@@ -319,6 +336,7 @@ static void rb_destroy(struct OGLES2Context *ctx, struct OGLES2Renderbuffer *rb,
 /* An attachment point lets go of its image; an orphan goes with its last. */
 static void att_clear(struct OGLES2Context *ctx, struct OGLES2Attachment *at, BOOL now)
 {
+    fb_gen++;
     if (at->type == GL_TEXTURE && at->tex) {
         ogles2_texture_detach(ctx, at->tex, now);
     } else if (at->type == GL_RENDERBUFFER && at->rb) {
@@ -338,6 +356,7 @@ void ogles2_fbo_texture_deleted(struct OGLES2Context *ctx, struct OGLES2Texture 
     int a;
     if (!ctx->fbo)
         return;
+    fb_gen++;
     ogles2_fbo_texture_changing(ctx, t);
     if (!fb)
         return;
@@ -1000,6 +1019,7 @@ void ogles2_fb_update(struct OGLES2Context *ctx)
 {
     struct OGLES2Framebuffer *fb = ctx->draw_fb;
     int a;
+    ctx->fb_made = 0; /* an object's, below: ogles2_fb_ready keeps them while fb_gen stays */
     if (!fb) {
         ctx->fb_w = (UWORD)ctx->width;
         ctx->fb_h = (UWORD)ctx->height;
@@ -1061,14 +1081,26 @@ void ogles2_fb_update(struct OGLES2Context *ctx)
             ctx->fb_depth_format = OGLES2_DEPTH_24;
         }
     }
+    ctx->fb_made = fb;
+    ctx->fb_made_gen = fb_gen;
 }
 
 BOOL ogles2_fb_ready(struct OGLES2Context *ctx)
 {
+    struct OGLES2Framebuffer *fb = ctx->draw_fb;
     GLenum st;
-    ogles2_fb_update(ctx);
-    if (!ctx->draw_fb || (st = status_of(ctx->draw_fb)) == GL_FRAMEBUFFER_COMPLETE)
+    /* An object found complete, its fields made, and nothing changed since
+     * (fb_gen): as made. Otherwise made again, and checked unless found
+     * complete at this count (a rebinding: ogles2_fb_update only). */
+    if (fb && fb->complete_gen == fb_gen && ctx->fb_made == fb && ctx->fb_made_gen == fb_gen)
         return TRUE;
+    ogles2_fb_update(ctx);
+    if (!fb)
+        return TRUE;
+    if (fb->complete_gen == fb_gen || (st = status_of(fb)) == GL_FRAMEBUFFER_COMPLETE) {
+        fb->complete_gen = fb_gen;
+        return TRUE;
+    }
     ogles2_error(ctx, GL_INVALID_FRAMEBUFFER_OPERATION);
     if (ctx->fbo && !ctx->fbo->warned_incomplete) {
         ctx->fbo->warned_incomplete = TRUE;

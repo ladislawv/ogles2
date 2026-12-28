@@ -2711,6 +2711,10 @@ Done, each with its figures on the Pi 4 card (`drawbench`, ns a draw or call, be
 - **Clock reads, done (2026-12-28).** About 0.35 us less a draw (`draw_same` 6,856 -> 6,534, `draw_static_indexed` 5,050 -> 4,713) and
   0.13 us an upload (`glBufferSubData` of 960 bytes 891 -> 765); `ogles2-perf-1-20261228-150350` and `-150506`. The log's line "timing: per
   frame N draws" gives their time and the uploads' only with probe `W` (new) or `P`. m10-1, m4-1, m1-5 pass.
+- **A framebuffer object's completeness, done (2026-12-28).** About 1.2 us less a draw into one: `fbo_draw_same` 7,990 -> 6,825,
+  `fbo_scene_draw` 7,611 -> 6,417 (`ogles2-perf-1-20261228-151453`); less than ogles3's 3 us, whose check does more. One count of all
+  changes to attachments, renderbuffers' storage and attached textures' images (`fb_gen`, `fbo.c`): a draw checks an object again only when
+  it moved. m5-1 (changes between draws included), m10-1, m6-10, m6-6 and m6-8 pass.
 
 The tag for contexts shared within one task (`OGLES3_CCT_PISTORM_SHARE_ONE_TASK`, about 0.5 us a call) is left out until a program
 needs it.
