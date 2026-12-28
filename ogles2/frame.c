@@ -413,6 +413,12 @@ void ogles2_aglSetParams2(struct OGLES2Context *ctx, struct TagItem *tags)
                        "buffers stay)",
                        (ULONG)(ctx->display.nbuf > 1 ? ctx->display.nbuf : 1));
             break;
+        case OGLES2_CCT_PISTORM_PREPARE_TEXTURE:
+            ogles2_texture_prepare(ctx, (GLuint)t->ti_Data);
+            break;
+        case OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY:
+            ogles2_arrays_prepare(ctx, (GLenum)t->ti_Data);
+            break;
         default:
             /* Retargeting and resizing come later in M1. */
             ogles2_log("aglSetParams2: tag 0x%08lx = 0x%08lx not supported yet", t->ti_Tag,

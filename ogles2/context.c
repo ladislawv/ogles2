@@ -304,6 +304,13 @@ void ogles2_aglDestroyContext(struct OGLES2Context *ctx)
     if (ctx->n_queued)
         ogles2_log("job: %lu jobs chained behind a running render (%lu of them waited for an older one "
                    "first)", ctx->n_queued, ctx->n_chain_waits);
+    if (ctx->n_tex_drawn || ctx->n_tex_prepared)
+        ogles2_log("textures: %lu GPU copies made at a draw, %lu before it (OGLES2_CCT_PISTORM_PREPARE_TEXTURE)",
+                   ctx->n_tex_drawn, ctx->n_tex_prepared);
+    if (ctx->n_buf_made)
+        ogles2_log("static buffers: %lu GPU copies (an array's, the indices') made at a draw, %lu before it "
+                   "(OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY)",
+                   ctx->n_buf_made - ctx->n_buf_prepared, ctx->n_buf_prepared);
     if (ctx->n_jobs)
         ogles2_log("timing: %lu jobs, each on average: %lu us of CPU work before its flush, %lu us "
                    "waiting for binning, %lu us for the render",

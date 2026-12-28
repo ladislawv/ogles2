@@ -687,6 +687,10 @@ struct OGLES2Context
     ULONG t_draw;                   /* the clock at the draw's start, when timed (OGLES2_PROBE_TIMED) */
     struct OGLES2Framebuffer *fb_made; /* the object the fb_* fields were made for (ogles2_fb_update) */
     ULONG fb_made_gen;              /* and fbo.c's change count then */
+    ULONG n_tex_drawn, n_tex_prepared; /* textures' GPU copies made at a draw, and by
+                                     * OGLES2_CCT_PISTORM_PREPARE_TEXTURE (texture.c) */
+    ULONG n_buf_made, n_buf_prepared; /* static buffers' GPU copies (an array's, the indices') made, and those
+                                     * of them by OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY (buffer.c) */
 };
 
 #define OGLES2_DISCARD_COLOR   1
@@ -966,6 +970,14 @@ void ogles2_buffers_quiet(struct OGLES2Context *ctx);
 void ogles2_textures_quiet(struct OGLES2Context *ctx);
 #define OGLES2_BH(b) ((const struct OGLES2BufferHead *)(const void *)(b))
 ULONG ogles2_buffer_index_copy(struct OGLES2Context *ctx, struct OGLES2Buffer *b);
+/* OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY: the arrays' copies made now (draw.c),
+ * one array's, the element buffer's (buffer.c; FALSE: no memory); and
+ * OGLES2_CCT_PISTORM_PREPARE_TEXTURE, a texture's (texture.c). */
+void ogles2_arrays_prepare(struct OGLES2Context *ctx, GLenum type);
+BOOL ogles2_buffer_prepare(struct OGLES2Context *ctx, struct OGLES2Buffer *b, ULONG offset, GLint size, GLenum type,
+                           GLsizei stride, ULONG elem_bytes);
+BOOL ogles2_buffer_prepare_index(struct OGLES2Context *ctx);
+void ogles2_texture_prepare(struct OGLES2Context *ctx, GLuint name);
 const UBYTE *ogles2_buffer_stream(const struct OGLES2Buffer *b);
 const UBYTE *ogles2_buffer_shadow(const struct OGLES2Buffer *b);
 ULONG ogles2_buffer_copy(struct OGLES2Context *ctx, struct OGLES2Buffer *b, ULONG offset, GLint size,

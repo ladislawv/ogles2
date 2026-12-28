@@ -1036,3 +1036,36 @@ void ogles2_draw_clear(struct OGLES2Context *ctx, GLbitfield mask)
     for (k = 0; k < 4; k++)
         ctx->viewport[k] = saved_vp[k];
 }
+
+/* aglSetParams2's OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY: what the first draw
+ * with the arrays as they are set makes of their buffers, made now (ogles3, a
+ * game port's wish, 2026-12-23: 0.2 to 0.5 ms a new mesh,
+ * tests/perf/meshfirst.c): the GPU copies of the enabled arrays in static
+ * buffers and, `type` GL_UNSIGNED_SHORT, the element buffer's indices. Those
+ * are read where they lie only when every array is a static buffer's (the
+ * backends' draws): not made otherwise. */
+void ogles2_arrays_prepare(struct OGLES2Context *ctx, GLenum type)
+{
+    BOOL ok = TRUE, in_place = type == GL_UNSIGNED_SHORT;
+    int i;
+    if (type && type != GL_UNSIGNED_BYTE && type != GL_UNSIGNED_SHORT && type != GL_UNSIGNED_INT) {
+        ogles2_log("aglSetParams2: OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY: 0x%lx is no index type: ignored", type);
+        return;
+    }
+    if (!ctx->v3d)
+        return; /* a state-only context */
+    for (i = 0; i < OGLES2_MAX_VERTEX_ATTRIBS; i++) {
+        struct OGLES2Array *a = &ctx->array[i];
+        if (!a->enabled)
+            continue;
+        if (!a->buffer || ogles2_buffer_stream(a->buffer))
+            in_place = FALSE;
+        else if (!ogles2_buffer_prepare(ctx, a->buffer, (ULONG)a->pointer, a->size, a->type, a->stride,
+                                        (ULONG)(type_size(a->type) * a->size)))
+            ok = FALSE;
+    }
+    if (ok && in_place && !ogles2_buffer_prepare_index(ctx))
+        ok = FALSE;
+    if (!ok)
+        ogles2_error(ctx, GL_OUT_OF_MEMORY);
+}

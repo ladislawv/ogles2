@@ -612,8 +612,8 @@ BOOL ogles2_texture_state(struct OGLES2Context *ctx, int unit, int kind, ULONG *
         return TRUE;
     }
     /* A renamed texture gets its new copy at its first draw at the latest. */
-    if (!t->gpu && t != &ts->fallback)
-        ogles2_texture_upload(t);
+    if (!t->gpu && t != &ts->fallback && ogles2_texture_upload(t) && t->gpu)
+        ctx->n_tex_drawn++;
     if (!ogles2_texture_complete(t, &first, &last)) {
         if (!t->warned_incomplete && t != &ts->fallback) {
             int l, n = mipmapped(t->min_filter) && t->f[0].w[0] ? level_count(t->f[0].w[0], t->f[0].h[0]) : 1;

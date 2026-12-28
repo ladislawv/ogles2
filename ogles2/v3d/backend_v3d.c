@@ -12,6 +12,7 @@
  */
 #include "../ogles2_internal.h"
 #include "../backend.h"
+#include "../convert.h"
 #include "backend_v3d.h"
 #include "v3d_device.h"
 
@@ -88,6 +89,7 @@ const struct OGLES2Backend ogles2_backend_v3d = {
     ogles2_v3d_job_free,
     ogles2_v3d_draw,
     ogles2_v3d_draw_free,
+    ogles2_convert_elems,
     ogles2_v3d_tex_upload,
     ogles2_v3d_tex_store,
     ogles2_v3d_tex_load,

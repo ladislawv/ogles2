@@ -851,8 +851,8 @@ BOOL ogles2_vc4_sampler(struct OGLES2Context *ctx, int unit, int kind, ULONG p[5
     if (!ts)
         return FALSE;
     t = kind == OGLES2_TEX_CUBE ? ts->unitcube[unit] : kind == OGLES2_TEX_RECT ? ts->unitrect[unit] : ts->unit2d[unit];
-    if (!t->gpu && t != &ts->fallback)
-        ogles2_texture_upload(t);
+    if (!t->gpu && t != &ts->fallback && ogles2_texture_upload(t) && t->gpu)
+        ctx->n_tex_drawn++;
     if (!ogles2_texture_complete(t, &first, &last)) {
         if (!t->warned_incomplete && t != &ts->fallback) {
             t->warned_incomplete = TRUE;

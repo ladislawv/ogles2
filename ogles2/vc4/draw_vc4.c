@@ -338,8 +338,8 @@ static BOOL ubo_copy(struct vc4_ctx *c, const struct OGLES2Program *p, int si, U
 /* ---- vertex data ---- */
 
 /* count elements of n components of type into the GPU's byte order (convert.c). */
-static void convert(UBYTE *dst, ULONG dst_stride, const UBYTE *src, ULONG src_stride, ULONG count, GLint n,
-                    GLenum type)
+void ogles2_vc4_convert(UBYTE *dst, ULONG dst_stride, const UBYTE *src, ULONG src_stride, ULONG count, GLint n,
+                        GLenum type)
 {
     int k;
     if (type != GL_FIXED) {
@@ -371,7 +371,7 @@ static BOOL copy_array(struct OGLES2Context *ctx, struct vc4_ctx *c, const struc
         src += (ULONG)a->pointer;
     } else if (a->buffer) {
         ULONG vertices, base = ogles2_buffer_copy(ctx, a->buffer, (ULONG)a->pointer, n, a->type,
-                                                  a->stride, (ULONG)(n * es), &o->stride, &vertices, convert);
+                                                  a->stride, (ULONG)(n * es), &o->stride, &vertices, ogles2_vc4_convert);
         if (!base || (ULONG)first + (ULONG)count > vertices || o->stride > 255)
             return FALSE;
         o->bus = ogles2_vc4_bus(base) + (ULONG)first * o->stride;
@@ -381,7 +381,7 @@ static BOOL copy_array(struct OGLES2Context *ctx, struct vc4_ctx *c, const struc
         return FALSE;
     o->stride = dst_stride;
     ctx->n_vbytes += dst_stride * (ULONG)count;
-    convert(dst, dst_stride, src + (ULONG)first * src_stride, src_stride, (ULONG)count, n, a->type);
+    ogles2_vc4_convert(dst, dst_stride, src + (ULONG)first * src_stride, src_stride, (ULONG)count, n, a->type);
     return TRUE;
 }
 

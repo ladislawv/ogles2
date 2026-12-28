@@ -108,6 +108,34 @@ extern "C" {
  * value fails aglCreateContext2 with OGLES2_CCE_BAD_TAGS. Libraries before
  * 1.5 ignore the tag. */
 #define OGLES2_CCT_PISTORM_BUFFERS          (OGLES2_CCT_PISTORM_MIN + 8)
+/* (OGLES2_CCT_PISTORM_MIN + 9 is ogles3.library's SHARE_ONE_TASK: not used here.) */
+/* ULONG, a texture's name (aglSetParams2 only): the texture is copied into
+ * the GPU's memory and layout now. The library otherwise does that at the
+ * first draw that samples the texture (up to a few milliseconds for a large
+ * one with all its levels); a program that loads textures ahead can spread
+ * that over quiet frames, one tag a texture (several in a list are fine).
+ * Give it after the texture's last level: a level added later has the copy
+ * made again at the next draw. A texture that has its copy, or no complete
+ * level 0 yet (a cube map: six faces), is left as it is. GL_OUT_OF_MEMORY
+ * when there is no memory for the copy; no other GL error (a line in the
+ * log for a name that is no texture). Bindings do not change. Libraries
+ * up to 1.5-beta3 ignore the tag (a line in the log for each). */
+#define OGLES2_CCT_PISTORM_PREPARE_TEXTURE  (OGLES2_CCT_PISTORM_MIN + 10)
+/* ULONG, the type of the indices a mesh is drawn with (GL_UNSIGNED_BYTE,
+ * GL_UNSIGNED_SHORT or GL_UNSIGNED_INT; 0: glDrawArrays, no indices;
+ * aglSetParams2 only): the buffers the enabled vertex arrays read are
+ * converted for the GPU now. The library otherwise does that at the first
+ * draw from them (up to half a millisecond for 16,000 vertices of three
+ * arrays). Give it with the mesh's arrays set and enabled, its element
+ * buffer bound and the buffers filled; a tag a mesh. What is converted: the
+ * whole of each GL_STATIC_DRAW buffer an enabled array reads, once a layout,
+ * and the element buffer (16-bit indices, which the GPU reads where they
+ * lie). GL_DYNAMIC_DRAW and GL_STREAM_DRAW buffers have nothing to prepare.
+ * After a later glBufferSubData only what changed is converted again, after
+ * glBufferData all of it. GL_OUT_OF_MEMORY when there is no memory for it; no
+ * other GL error (a line in the log for a value that is no index type).
+ * Libraries up to 1.5-beta3 ignore the tag (a line in the log for each). */
+#define OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY (OGLES2_CCT_PISTORM_MIN + 11)
 
 /* Error codes written to aglCreateContext2's *errcode. */
 #define OGLES2_CCE_OK              0

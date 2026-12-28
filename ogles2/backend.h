@@ -169,6 +169,10 @@ struct OGLES2Backend
      * context's draw state freed (aglDestroyContext, after the last job). */
     BOOL (*draw)(struct OGLES2Context *ctx, const struct OGLES2DrawCall *dc);
     void (*draw_free)(struct OGLES2Context *ctx);
+    /* An array's elements into the GPU's byte order, tightly packed: what its
+     * draws give ogles2_buffer_copy (for the copies made ahead of a draw). */
+    void (*convert)(UBYTE *dst, ULONG dst_stride, const UBYTE *src, ULONG src_stride, ULONG count, GLint size,
+                    GLenum type);
     /* Texture storage: the GPU copy made (again) from the RAM copies; a box
      * of face k, level l stored from a RAM copy, or loaded into one (FALSE:
      * no copy); the copy freed; given to the job `user` has open (FALSE: not

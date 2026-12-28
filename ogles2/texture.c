@@ -1225,6 +1225,29 @@ BOOL ogles2_texture_upload(struct OGLES2Texture *t)
     return upload_all(t);
 }
 
+static struct OGLES2Texture *by_name(struct OGLES2TexState *ts, GLuint name);
+
+/* aglSetParams2's OGLES2_CCT_PISTORM_PREPARE_TEXTURE: the GPU copy the first
+ * draw with the texture would make, made now. A game port loads a model's
+ * textures long before it draws them (ogles3, 2026-12-22): 31 first draws in
+ * one frame took 23 ms there. */
+void ogles2_texture_prepare(struct OGLES2Context *ctx, GLuint name)
+{
+    struct OGLES2TexState *ts = ts_get(ctx);
+    struct OGLES2Texture *t = ts && name ? by_name(ts, name) : 0;
+    if (!t || !t->target) {
+        ogles2_log("aglSetParams2: OGLES2_CCT_PISTORM_PREPARE_TEXTURE: %ld is no texture with images: ignored",
+                   (ULONG)name);
+        return;
+    }
+    if (!ctx->v3d || t->gpu)
+        return; /* a state-only context; or it has its copy */
+    if (!upload_all(t))
+        ogles2_error(ctx, GL_OUT_OF_MEMORY);
+    else if (t->gpu) /* else no complete level 0 yet: at the draw, as ever */
+        ctx->n_tex_prepared++;
+}
+
 static BOOL face_target(GLenum target)
 {
     return target >= GL_TEXTURE_CUBE_MAP_POSITIVE_X && target <= GL_TEXTURE_CUBE_MAP_NEGATIVE_Z;

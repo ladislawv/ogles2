@@ -2885,6 +2885,18 @@ Done:
   - `texfirst`, us: 1024x1024 loads in 262 instead of 92,800, its first draw 1,560 instead of 3,280; 256x256 33 instead of 5,800 and 970 instead of
     1,480. An eighth of the memory, in RAM and on the GPU.
   - `vc4tile` has ETC1 too (both ways of probe E). For step 9: `m7-2`, and dEQP's `texture.format.etc1*`.
+- **The two prepare tags (2026-12-28).** `OGLES2_CCT_PISTORM_PREPARE_TEXTURE` (+10: a texture's name) and `..._PREPARE_VERTEX_ARRAY` (+11: the
+  index type) for `aglSetParams2`: the copy the first draw would make, made at the call, by the same functions the draws use, on both chips
+  (`ogles2_texture_prepare`, `ogles2_arrays_prepare`, `ogles2_buffer_prepare`; the backend's `convert`). There are no vertex array objects yet, so
+  the second takes the arrays set at the call; of the indices only 16-bit ones have a copy here. +9 is ogles3's and stays unused.
+  - Pi 4, `perf-1`, the first draw without and with (us): meshes of 16,000 / 42,774 / 85,857 vertices 444 / 1,008 / 1,760 → 47 / 83 / 81; textures
+    with all levels: BC1 1024 749 → 11, BC3 1024 1,280 → 11, ETC1 1024 814 → 12, RGBA8 1024 2,549 → 11: a second draw's time. The call takes what
+    the draw no longer does (3.3 ms for RGBA8 1024). Nothing else moved.
+  - The log's end counts the copies made at a draw and before it, textures and buffers.
+  - New check `TEST=prepare` in `m10-1` (25 checks): textures and meshes prepared too early, changed after it, in the job that drew them and after it,
+    each index type, names and values that are none, and `TEST=mesh`'s layouts prepared. Two libraries broken on purpose (a kept copy's job mark
+    lost) fail it; ogles3's version of the test would not have found that, as it changes nothing between a prepare and the job's end.
+  - `ogles2.doc`, `GettingStarted.txt` and the header have them. For step 9: `m10-1`, and `perf-1`'s `meshfirst` and `texfirst`.
 
 **Step 7, extensions.** ogles3 lists 53 in an ES 2.0 context, this library 33.
 - Now, in this order: `OES_vertex_array_object`, `EXT_unpack_subimage`, `EXT_map_buffer_range`, `EXT_multi_draw_arrays`, `KHR_debug`

@@ -278,6 +278,10 @@ limits most programs: each GL call costs CPU time. So:
   - Upload textures once; use mipmaps (glGenerateMipmap) for minified
     textures. S3TC/DXT textures stay compressed on the GPU (a quarter to
     an eighth of the memory); ETC1 stays compressed too.
+  - A texture or mesh takes the library's time at its first draw. If it was
+    loaded long before that, have it prepared in a quiet frame:
+    OGLES2_CCT_PISTORM_PREPARE_TEXTURE and _PREPARE_VERTEX_ARRAY
+    (ogles2.doc, aglSetParams2).
   - Avoid glReadPixels and glFinish in the frame loop: they wait for the
     GPU. aglSwapBuffers does not: the CPU builds the next frame while the
     GPU renders this one.

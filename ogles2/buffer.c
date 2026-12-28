@@ -719,6 +719,27 @@ struct OGLES2Buffer *ogles2_buffer_element(struct OGLES2Context *ctx)
     return bs ? bs->element : 0;
 }
 
+/* The copy ogles2_buffer_index_copy made of b as it is; 0: none. */
+static struct gpu_copy *index_copy_held(struct OGLES2Buffer *b)
+{
+    int k;
+    for (k = 0; k < OGLES2_BUFFER_COPIES; k++)
+        if (b->copy[k].serial == b->serial && b->copy[k].mem.hostptr && b->copy[k].type == GL_ELEMENT_ARRAY_BUFFER)
+            return &b->copy[k];
+    return 0;
+}
+
+/* A place for a new copy of b: an empty one, else the first's. */
+static struct gpu_copy *copy_place(struct OGLES2Context *ctx, struct OGLES2Buffer *b)
+{
+    int k;
+    for (k = 0; k < OGLES2_BUFFER_COPIES; k++)
+        if (!b->copy[k].mem.hostptr)
+            return &b->copy[k];
+    drop_copy(ctx, &b->copy[0]);
+    return &b->copy[0];
+}
+
 /* A GL_STATIC_DRAW element buffer read as 16-bit indices: a GPU copy of the
  * whole of it, little-endian, kept as one of its copies (the marker type
  * GL_ELEMENT_ARRAY_BUFFER, which no attribute has), so that VC4 can point an
@@ -728,28 +749,19 @@ struct OGLES2Buffer *ogles2_buffer_element(struct OGLES2Context *ctx)
  * its GPU address, 0 without one (another usage, an odd size, no memory). */
 ULONG ogles2_buffer_index_copy(struct OGLES2Context *ctx, struct OGLES2Buffer *b)
 {
-    struct gpu_copy *c, *victim = 0;
-    int k;
+    struct gpu_copy *c;
     if (!b || b->usage != GL_STATIC_DRAW || !b->data || b->size < 2 || b->mapped)
         return 0;
-    for (k = 0; k < OGLES2_BUFFER_COPIES; k++) {
-        c = &b->copy[k];
-        if (c->serial == b->serial && c->mem.hostptr && c->type == GL_ELEMENT_ARRAY_BUFFER) {
-            c->used_job = ctx->job_serial;
-            return (ULONG)c->mem.hostptr;
-        }
-        if (!c->mem.hostptr && !victim)
-            victim = c;
+    if ((c = index_copy_held(b)) != 0) {
+        c->used_job = ctx->job_serial;
+        return (ULONG)c->mem.hostptr;
     }
-    if (!victim) {
-        victim = &b->copy[0];
-        drop_copy(ctx, victim);
-    }
-    c = victim;
+    c = copy_place(ctx, b);
     if (ogles2_mem_alloc_dirty(&c->mem, (b->size & ~1UL) + 4) < 0) { /* written whole below */
         memset(c, 0, sizeof(*c));
         return 0;
     }
+    ctx->n_buf_made++;
     /* No cache call: the job that reads it is flushed after a clean of the
      * whole data cache (job.c, clean_all). */
     ogles2_swap_indices16((UWORD *)c->mem.hostptr, (const UWORD *)b->data, b->size >> 1, 0);
@@ -811,6 +823,7 @@ static BOOL copy_begin(struct OGLES2Context *ctx, struct OGLES2Buffer *b, struct
     c->stride = stride;
     c->vertices = n;
     c->used_job = ctx->job_serial;
+    ctx->n_buf_made++;
     return TRUE;
 }
 
@@ -846,8 +859,9 @@ static void convert_copies(const struct OGLES2Buffer *b, struct gpu_copy *const 
 /* Copies of b, a large buffer, for the arrays `mask` (a bit each) that read
  * it and have none, all made in one go (convert_copies). Only empty places
  * are taken; what is left out (no place, no memory) is made alone when it is
- * asked for. */
-static void copies_together(struct OGLES2Context *ctx, struct OGLES2Buffer *b, ULONG mask, convert_fn *convert)
+ * asked for. With `ahead` no draw is reading them yet (ogles2_buffer_prepare). */
+static void copies_together(struct OGLES2Context *ctx, struct OGLES2Buffer *b, ULONG mask, convert_fn *convert,
+                            BOOL ahead)
 {
     struct gpu_copy *list[OGLES2_BUFFER_COPIES], *c;
     int i, k, m = 0;
@@ -863,8 +877,11 @@ static void copies_together(struct OGLES2Context *ctx, struct OGLES2Buffer *b, U
             if (!c && !b->copy[k].mem.hostptr)
                 c = &b->copy[k];
         }
-        if (k == OGLES2_BUFFER_COPIES && c && copy_begin(ctx, b, c, phase, a->size, a->type, a->stride, es, convert))
+        if (k == OGLES2_BUFFER_COPIES && c && copy_begin(ctx, b, c, phase, a->size, a->type, a->stride, es, convert)) {
+            if (ahead)
+                c->used_job = 0;
             list[m++] = c;
+        }
     }
     if (m)
         convert_copies(b, list, m);
@@ -881,7 +898,7 @@ ULONG ogles2_buffer_copy(struct OGLES2Context *ctx, struct OGLES2Buffer *b, ULON
                          void (*convert)(UBYTE *dst, ULONG dst_stride, const UBYTE *src,
                                          ULONG src_stride, ULONG count, GLint size, GLenum type))
 {
-    struct gpu_copy *c, *victim;
+    struct gpu_copy *c;
     ULONG src_stride = stride ? (ULONG)stride : elem_bytes;
     /* A copy holds every element of the buffer at the same place within a
      * vertex (offset modulo stride), from the first: arrays that differ only
@@ -892,7 +909,7 @@ ULONG ogles2_buffer_copy(struct OGLES2Context *ctx, struct OGLES2Buffer *b, ULON
     BOOL again = FALSE;
     int k;
 search:
-    for (victim = 0, k = 0; k < OGLES2_BUFFER_COPIES; k++) {
+    for (k = 0; k < OGLES2_BUFFER_COPIES; k++) {
         c = &b->copy[k];
         if (copy_holds(b, c, phase, size, type, stride)) {
             if (skip >= c->vertices)
@@ -902,8 +919,6 @@ search:
             *vertices = c->vertices - skip;
             return (ULONG)c->mem.hostptr + skip * c->dst_stride;
         }
-        if (!c->mem.hostptr && !victim)
-            victim = c;
     }
     if (!b->data || offset + elem_bytes > b->size)
         return 0;
@@ -914,20 +929,63 @@ search:
             if (p->slot_attrib[k] < OGLES2_MAX_VERTEX_ATTRIBS)
                 mask |= 1UL << p->slot_attrib[k];
         if (mask & (mask - 1)) {
-            copies_together(ctx, b, mask, convert);
+            copies_together(ctx, b, mask, convert, FALSE);
             again = TRUE;
             goto search;
         }
     }
-    if (!victim) { /* all in use for other layouts: replace the first */
-        victim = &b->copy[0];
-        drop_copy(ctx, victim);
-    }
-    c = victim;
+    c = copy_place(ctx, b);
     if (!copy_begin(ctx, b, c, phase, size, type, stride, elem_bytes, convert))
         return 0;
     convert_copies(b, &c, 1);
     *dst_stride = c->dst_stride;
     *vertices = c->vertices - skip;
     return (ULONG)c->mem.hostptr + skip * c->dst_stride;
+}
+
+/* The copy an array's first draw would make (ogles2_buffer_copy's arguments),
+ * made now, with those of the other enabled arrays in a large buffer. FALSE:
+ * no memory. One that is there keeps its used_job (marked with the serial of
+ * a job not begun, it would look unused while an earlier job still reads it,
+ * and glBufferSubData would write into it); a new one is no job's yet, and is
+ * changed in place until it is drawn. */
+BOOL ogles2_buffer_prepare(struct OGLES2Context *ctx, struct OGLES2Buffer *b, ULONG offset, GLint size, GLenum type,
+                           GLsizei stride, ULONG elem_bytes)
+{
+    ULONG phase = offset % (stride ? (ULONG)stride : elem_bytes), made = ctx->n_buf_made;
+    struct gpu_copy *c;
+    int k, pass;
+    if (!b->data || b->mapped || elem_bytes > b->size || offset > b->size - elem_bytes)
+        return TRUE; /* nothing to make */
+    for (pass = 0; pass < 2; pass++) {
+        for (k = 0; k < OGLES2_BUFFER_COPIES; k++)
+            if (copy_holds(b, &b->copy[k], phase, size, type, stride)) {
+                ctx->n_buf_prepared += ctx->n_buf_made - made;
+                return TRUE;
+            }
+        if (b->size <= COPY_STRIP)
+            break;
+        if (!pass)
+            copies_together(ctx, b, ~0UL, ogles2_backend->convert, TRUE);
+    }
+    c = copy_place(ctx, b);
+    if (!copy_begin(ctx, b, c, phase, size, type, stride, elem_bytes, ogles2_backend->convert))
+        return FALSE;
+    c->used_job = 0;
+    convert_copies(b, &c, 1);
+    ctx->n_buf_prepared += ctx->n_buf_made - made;
+    return TRUE;
+}
+
+/* The same for the element buffer, read as 16-bit indices (ogles2_buffer_index_copy). */
+BOOL ogles2_buffer_prepare_index(struct OGLES2Context *ctx)
+{
+    struct OGLES2Buffer *b = ogles2_buffer_element(ctx);
+    if (!b || b->usage != GL_STATIC_DRAW || !b->data || b->size < 2 || b->mapped || index_copy_held(b))
+        return TRUE;
+    if (!ogles2_buffer_index_copy(ctx, b))
+        return FALSE;
+    index_copy_held(b)->used_job = 0;
+    ctx->n_buf_prepared++;
+    return TRUE;
 }

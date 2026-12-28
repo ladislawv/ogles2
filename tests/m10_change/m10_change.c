@@ -6,7 +6,7 @@
  * as it was. On a hidden 128x128 bitmap; nothing to watch. Each part prints
  * what differs. The parts are ogles3's m8_draw (index ranges, in place,
  * reuse) and m8_updates (vbo, tex) as OpenGL ES 2.0.
- *   usage: m10_change [TEST=ranges|place|reuse|vbo|tex|mesh|refill] [SEED=n] [FRAMES=n]
+ *   usage: m10_change [TEST=ranges|place|reuse|vbo|tex|mesh|prepare|refill] [SEED=n] [FRAMES=n]
  *   ranges  a mesh drawn again after a change of its indices: in place, in
  *           part, elsewhere in the buffer, between two draws of a frame,
  *           through a mapping, given again at the same size and another
@@ -25,6 +25,9 @@
  *           copies in (buffer.c, convert_copies), in layouts of every kind,
  *           drawn, changed across a strip's end and at the end, given anew:
  *           each vertex a pixel, each array's values its colours, all compared
+ *   prepare textures and meshes prepared by OGLES2_CCT_PISTORM_PREPARE_TEXTURE
+ *           and _PREPARE_VERTEX_ARRAY and changed around it: they draw as
+ *           without; then the layouts of `mesh` again, each prepared
  *   refill  a static buffer given again before each of 600 draws of one
  *           frame: every draw right, and no memory lost (until 1.5 the Pi 4's
  *           library lost a block a draw from the 129th on)
@@ -1132,6 +1135,503 @@ static void mesh_arrays(int lay, ULONG first)
     }
 }
 
+/* ---- prepare: OGLES2_CCT_PISTORM_PREPARE_TEXTURE and _PREPARE_VERTEX_ARRAY */
+#ifndef GL_COMPRESSED_RGB_S3TC_DXT1_EXT
+#define GL_COMPRESSED_RGB_S3TC_DXT1_EXT 0x83F0
+#endif
+#ifndef GL_COMPRESSED_RGBA_S3TC_DXT5_EXT
+#define GL_COMPRESSED_RGBA_S3TC_DXT5_EXT 0x83F3
+#endif
+#ifndef GL_ETC1_RGB8_OES
+#define GL_ETC1_RGB8_OES 0x8D64
+#endif
+
+static void prepare_tex(GLuint t)
+{
+    aglSetParamsTags2(OGLES2_CCT_PISTORM_PREPARE_TEXTURE, (ULONG)t, TAG_DONE);
+}
+
+static void prepare_mesh(GLenum type)
+{
+    aglSetParamsTags2(OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY, (ULONG)type, TAG_DONE);
+}
+
+/* 256x256 textures whose every 4x4 block (RGBA8: every texel) has a colour of
+ * its own, three levels, each block of each read back as a pixel */
+#define PREP_N 256
+static const char *prep_vs = "attribute vec4 pos; void main() { gl_Position = vec4(pos.xy, 0.0, 1.0); }\n";
+static const char *prep_fs =
+    "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"
+    "uniform sampler2D tex; uniform float size;\n"
+    "void main() { gl_FragColor = texture2D(tex, (gl_FragCoord.xy * 4.0 - 0.5) / size); }\n";
+
+/* Block (x, y) of level l: its RGB565 colour, for x and y to 63 */
+static unsigned prep_565(int x, int y, int l)
+{
+    int r = (l & 1 ? y : x) & 31, g = (y + l * 21) & 63, b = ((x >> 5) * 16 + (l & 1 ? x : y) / 4 + l) & 31;
+    return (unsigned)(r << 11 | g << 5 | b);
+}
+
+/* What the block's texels are: bs 4 RGBA8, 8 BC1, 16 BC3, 0 ETC1 (green's
+ * lowest bit there is the modifier: 2 or 8 added to each) */
+static void prep_rgb(unsigned c, int bs, int *q)
+{
+    int k;
+    q[0] = (int)((c >> 11) << 3 | c >> 13);
+    q[1] = (int)((c >> 5 & 63) << 2 | (c >> 9 & 3));
+    q[2] = (int)((c & 31) << 3 | (c >> 2 & 7));
+    if (bs)
+        return;
+    q[1] = (int)((c >> 6 & 31) << 3 | (c >> 8 & 7));
+    for (k = 0; k < 3; k++)
+        q[k] = q[k] + (c & 32 ? 8 : 2) > 255 ? 255 : q[k] + (c & 32 ? 8 : 2);
+}
+
+/* w by h blocks of level l from (bx, by) on into d, whose rows are `row` blocks long */
+static void prep_blocks(GLubyte *d, int bs, int row, int bx, int by, int w, int h, int l)
+{
+    int x, y, i, q[3];
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++) {
+            unsigned c = prep_565(bx + x, by + y, l);
+            GLubyte *b = d + (y * row + x) * (bs ? bs : 8);
+            if (bs == 4) {
+                GLubyte t[4];
+                prep_rgb(c, bs, q);
+                t[0] = (GLubyte)q[0];
+                t[1] = (GLubyte)q[1];
+                t[2] = (GLubyte)q[2];
+                t[3] = 255;
+                for (i = 0; i < 16; i++)
+                    memcpy(d + ((y * 4 + i / 4) * row * 4 + x * 4 + i % 4) * 4, t, 4);
+                continue;
+            }
+            if (!bs) { /* both halves the same base, table 0 */
+                b[0] = (GLubyte)((c >> 11) << 3);
+                b[1] = (GLubyte)((c >> 6 & 31) << 3);
+                b[2] = (GLubyte)((c & 31) << 3);
+                b[3] = 2;
+                b[4] = b[5] = 0;
+                b[6] = b[7] = c & 32 ? 255 : 0;
+                continue;
+            }
+            if (bs == 16) { /* opaque: both ends 255 */
+                memset(b, 255, 8);
+                b += 8;
+            }
+            b[0] = b[2] = (GLubyte)c; /* both ends the colour, little-endian */
+            b[1] = b[3] = (GLubyte)(c >> 8);
+            memset(b + 4, 0, 4);
+        }
+}
+
+/* Every block of level l as prep_565 has it, but those of the box (from
+ * block (3, 5), 10 by 7) as level `box`'s; read over the bitmap's lower left */
+static int prep_level_is(GLuint p, int bs, int l, int box, const char *what)
+{
+    static const GLfloat cover[6] = {-1, -1, 3, -1, -1, 3};
+    int n = (PREP_N >> l) / 4, x, y, c[3];
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_LOD_SGIS, (GLfloat)l);
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_LOD_SGIS, (GLfloat)l);
+    glUniform1f(glGetUniformLocation(p, "size"), (GLfloat)(PREP_N >> l));
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, cover);
+    glEnableVertexAttribArray(0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glReadPixels(0, 0, 64, 64, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    for (y = 0; y < n; y++)
+        for (x = 0; x < n; x++) {
+            int in = x >= 3 && x < 13 && y >= 5 && y < 12;
+            const GLubyte *q = px + (y * 64 + x) * 4;
+            prep_rgb(prep_565(x, y, in ? box : l), bs, c);
+            if (abs(q[0] - c[0]) > 1 || abs(q[1] - c[1]) > 1 || abs(q[2] - c[2]) > 1 || q[3] != 255) {
+                printf("     %s: level %d, block (%d, %d) is %d %d %d %d, not %d %d %d 255\n", what, l, x, y, q[0],
+                       q[1], q[2], q[3], c[0], c[1], c[2]);
+                return 0;
+            }
+        }
+    return 1;
+}
+
+static void prep_give(GLenum fmt, int bs, int l, const GLubyte *d)
+{
+    int n = PREP_N >> l, b = n / 4;
+    if (bs == 4)
+        glTexImage2D(GL_TEXTURE_2D, l, GL_RGBA, n, n, 0, GL_RGBA, GL_UNSIGNED_BYTE, d);
+    else
+        glCompressedTexImage2D(GL_TEXTURE_2D, l, fmt, n, n, 0, b * b * (bs ? bs : 8), d);
+}
+
+static void prep_image(GLenum fmt, int bs, int l, GLubyte *d)
+{
+    int b = (PREP_N >> l) / 4;
+    prep_blocks(d, bs, b, 0, 0, b, b, l);
+    prep_give(fmt, bs, l, d);
+}
+
+static GLuint prep_texture(GLenum min)
+{
+    GLuint t;
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, min);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    return t;
+}
+
+static void test_prepare_tex(void)
+{
+    static const struct {
+        const char *name;
+        GLenum fmt;
+        int bs;
+    } f[4] = {{"BC1", GL_COMPRESSED_RGB_S3TC_DXT1_EXT, 8},
+              {"BC3", GL_COMPRESSED_RGBA_S3TC_DXT5_EXT, 16},
+              {"ETC1", GL_ETC1_RGB8_OES, 0},
+              {"RGBA8", GL_RGBA, 4}};
+    GLubyte *d = malloc(PREP_N * PREP_N * 4);
+    GLuint p = link2(prep_vs, prep_fs), t, t2;
+    char msg[96];
+    int k, way, l, ok, bs;
+    if (!p || !d) {
+        check(0, "prepare: links, memory");
+        free(d);
+        return;
+    }
+    glUseProgram(p);
+    glUniform1i(glGetUniformLocation(p, "tex"), 0);
+    for (k = 0; k < 4; k++)
+        for (way = 0; way < 2; way++) {
+            bs = f[k].bs;
+            t = prep_texture(GL_NEAREST_MIPMAP_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL_SGIS, 2);
+            for (l = 0; l < 3; l++) {
+                prep_image(f[k].fmt, bs, l, d);
+                if (way && l != 1) /* early, before levels 1 and 2 too: the copy made again */
+                    prepare_tex(t);
+            }
+            for (ok = 1, l = 0; l < 3; l++)
+                ok = ok && prep_level_is(p, bs, l, l, f[k].name);
+            /* a box changed (ETC1 has no sub-images: the level given again) */
+            if (!bs) {
+                prep_blocks(d, bs, 64, 0, 0, 64, 64, 0);
+                prep_blocks(d + (5 * 64 + 3) * 8, bs, 64, 3, 5, 10, 7, 3);
+                prep_give(f[k].fmt, bs, 0, d);
+            } else {
+                prep_blocks(d, bs, 10, 3, 5, 10, 7, 3);
+                if (bs == 4)
+                    glTexSubImage2D(GL_TEXTURE_2D, 0, 12, 20, 40, 28, GL_RGBA, GL_UNSIGNED_BYTE, d);
+                else
+                    glCompressedTexSubImage2D(GL_TEXTURE_2D, 0, 12, 20, 40, 28, f[k].fmt, 70 * bs, d);
+            }
+            if (way)
+                prepare_tex(t);
+            ok = ok && prep_level_is(p, bs, 0, 3, f[k].name) && prep_level_is(p, bs, 1, 1, f[k].name);
+            sprintf(msg, "prepare: %s, 256x256, every block of 3 levels, %s", f[k].name,
+                    way ? "prepared" : "at the draw");
+            check(ok && glGetError() == GL_NO_ERROR, msg);
+            glDeleteTextures(1, &t);
+        }
+
+    /* Given anew after it was prepared, before the first draw; changed in the job that drew it */
+    t2 = prep_texture(GL_NEAREST);
+    prep_image(GL_RGBA, 4, 0, d);
+    t = prep_texture(GL_NEAREST);
+    prep_image(GL_COMPRESSED_RGB_S3TC_DXT1_EXT, 8, 0, d);
+    aglSetParamsTags2(OGLES2_CCT_PISTORM_PREPARE_TEXTURE, (ULONG)t, OGLES2_CCT_PISTORM_PREPARE_TEXTURE, (ULONG)t2,
+                      OGLES2_CCT_PISTORM_PREPARE_TEXTURE, (ULONG)t, TAG_DONE);
+    prep_image(GL_RGBA, 4, 0, d);
+    ok = prep_level_is(p, 4, 0, 0, "BC1 then RGBA8");
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    prep_blocks(d, 4, 10, 3, 5, 10, 7, 3);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 12, 20, 40, 28, GL_RGBA, GL_UNSIGNED_BYTE, d);
+    prepare_tex(t);
+    ok = ok && prep_level_is(p, 4, 0, 3, "changed in the job");
+    glBindTexture(GL_TEXTURE_2D, t2);
+    ok = ok && prep_level_is(p, 4, 0, 0, "prepared while another was bound");
+    check(ok && glGetError() == GL_NO_ERROR, "prepare: given anew after it, changed in the job that drew it, not bound");
+    glDeleteTextures(1, &t);
+    glDeleteTextures(1, &t2);
+
+    /* Names that are no texture, no images, half a cube map, then all of it */
+    prepare_tex(0);
+    prepare_tex(0x7FFFFFFF);
+    glGenTextures(1, &t);
+    prepare_tex(t);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, t);
+    prepare_tex(t);
+    glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X, 0, GL_RGBA, 4, 4, 0, GL_RGBA, GL_UNSIGNED_BYTE, d);
+    prepare_tex(t);
+    for (k = 1; k < 6; k++)
+        glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + k, 0, GL_RGBA, 4, 4, 0, GL_RGBA, GL_UNSIGNED_BYTE, d);
+    prepare_tex(t);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+    glDeleteTextures(1, &t);
+    prepare_tex(t); /* gone */
+    check(glGetError() == GL_NO_ERROR, "prepare: no texture, no images, half a cube map, a whole one, a deleted name");
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glDisableVertexAttribArray(0);
+    glDeleteProgram(p);
+    free(d);
+}
+
+/* 8 by 8 quads, each its own four vertices and colour (of variant v), in
+ * three layouts and drawn with each index type and without; made at the draw
+ * and prepared, the same changes between: every quad's colour read back. */
+#define PM_QUADS 64
+static void pm_color(int q, int v, GLubyte *c)
+{
+    c[0] = (GLubyte)(40 + (q * 37 + v * 71) % 200);
+    c[1] = (GLubyte)(40 + (q * 59 + v * 23) % 200);
+    c[2] = (GLubyte)(40 + (q * 83 + v * 131) % 200);
+    c[3] = 255;
+}
+
+static const struct {
+    const char *name;
+    int stride, col; /* bytes a vertex, the colour's offset */
+} pm_lay[3] = {{"float2 and ubyte4", 12, 8}, {"short2 and float4", 20, 4}, {"two buffers", 8, 0}};
+
+/* The vertices of quads [q, q + n) in variant v, into d (positions) and e (the colours' buffer, layout 2) */
+static void pm_vertices(int lay, int q, int n, int v, GLubyte *d, GLubyte *e)
+{
+    int i, k, j;
+    for (i = 0; i < n; i++)
+        for (k = 0; k < 4; k++, d += pm_lay[lay].stride, e += 4) {
+            int qx = (q + i) % 8 + (k & 1), qy = (q + i) / 8 + (k >> 1);
+            GLfloat xy[2], f[4];
+            GLshort h[2];
+            GLubyte c[4];
+            xy[0] = (GLfloat)qx * 0.25f - 1.0f;
+            xy[1] = (GLfloat)qy * 0.25f - 1.0f;
+            pm_color(q + i, v, c);
+            if (lay == 1) {
+                h[0] = (GLshort)(xy[0] * 32767.0f);
+                h[1] = (GLshort)(xy[1] * 32767.0f);
+                for (j = 0; j < 4; j++)
+                    f[j] = (GLfloat)c[j] / 255.0f;
+                memcpy(d, h, 4);
+                memcpy(d + 4, f, 16);
+            } else {
+                memcpy(d, xy, 8);
+                memcpy(lay == 2 ? e : d + 8, c, 4);
+            }
+        }
+}
+
+static int pm_indices(GLenum type, void *d)
+{
+    static const GLubyte tri[6] = {0, 1, 2, 2, 1, 3};
+    int i;
+    for (i = 0; i < PM_QUADS * 6; i++) {
+        GLuint x = (GLuint)(i / 6 * 4 + tri[i % 6]);
+        if (type == GL_UNSIGNED_BYTE)
+            ((GLubyte *)d)[i] = (GLubyte)x;
+        else if (type == GL_UNSIGNED_SHORT)
+            ((GLushort *)d)[i] = (GLushort)x;
+        else
+            ((GLuint *)d)[i] = x;
+    }
+    return type == GL_UNSIGNED_BYTE ? 1 : type == GL_UNSIGNED_SHORT ? 2 : 4;
+}
+
+/* skip: a quad whose indices are all 0 (drawn without indices: left out) */
+static void pm_draw(GLenum type, int skip)
+{
+    int q;
+    if (type)
+        glDrawElements(GL_TRIANGLES, PM_QUADS * 6, type, 0);
+    else
+        for (q = 0; q < PM_QUADS; q++)
+            if (q != skip)
+                glDrawArrays(GL_TRIANGLE_STRIP, q * 4, 4);
+}
+
+/* Each quad in the colour of its variant, var[q] (-1: black) */
+static int pm_is(const signed char *var, const char *what)
+{
+    static const int at[3] = {1, 4, 6};
+    int q, k;
+    glReadPixels(0, 0, 64, 64, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    for (q = 0; q < PM_QUADS; q++)
+        for (k = 0; k < 3; k++) {
+            const GLubyte *g = px + ((q / 8 * 8 + at[k]) * 64 + q % 8 * 8 + at[k]) * 4;
+            GLubyte c[4] = {0, 0, 0, 0};
+            if (var[q] >= 0)
+                pm_color(q, var[q], c);
+            if (abs(g[0] - c[0]) > 1 || abs(g[1] - c[1]) > 1 || abs(g[2] - c[2]) > 1) {
+                printf("     %s: quad %d is %d %d %d, not %d %d %d\n", what, q, g[0], g[1], g[2], c[0], c[1], c[2]);
+                return 0;
+            }
+        }
+    return 1;
+}
+
+/* quads [q, q + n) to variant v, in the buffers and in var */
+static void pm_change(int lay, const GLuint *bu, int q, int n, int v, signed char *var)
+{
+    static GLubyte d[PM_QUADS * 4 * 20], e[PM_QUADS * 4 * 4];
+    pm_vertices(lay, q, n, v, d, e);
+    glBindBuffer(GL_ARRAY_BUFFER, bu[0]);
+    glBufferSubData(GL_ARRAY_BUFFER, q * 4 * pm_lay[lay].stride, n * 4 * pm_lay[lay].stride, d);
+    if (lay == 2) {
+        glBindBuffer(GL_ARRAY_BUFFER, bu[1]);
+        glBufferSubData(GL_ARRAY_BUFFER, q * 16, n * 16, e);
+    }
+    while (n--)
+        var[q++] = (signed char)v;
+}
+
+static void test_prepare_mesh(void)
+{
+    static const GLenum types[4] = {0, GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT, GL_UNSIGNED_INT};
+    static GLubyte d[PM_QUADS * 4 * 20], e[PM_QUADS * 4 * 4];
+    static GLuint idx[PM_QUADS * 6];
+    static const GLuint none[6];
+    signed char var[PM_QUADS];
+    GLuint p = link2(col_vs, col_fs), bu[3];
+    char msg[96];
+    int lay, way, k, ok, is;
+    if (!p) {
+        check(0, "prepare a mesh: links");
+        return;
+    }
+    glUseProgram(p);
+    glViewport(0, 0, 64, 64);
+    for (lay = 0; lay < 4; lay++) /* 3: layout 0, its vertices GL_DYNAMIC_DRAW (nothing to prepare) */
+        for (way = 0; way < 2; way++) {
+            int l = lay % 3, st = pm_lay[l].stride;
+            GLenum use = lay == 3 ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW;
+            for (ok = 1, k = 0; k < 4 && ok; k++) {
+                glGenBuffers(3, bu);
+                memset(var, 0, sizeof(var));
+                pm_vertices(l, 0, PM_QUADS, 0, d, e);
+                glBindBuffer(GL_ARRAY_BUFFER, bu[0]);
+                glBufferData(GL_ARRAY_BUFFER, PM_QUADS * 4 * st, d, use);
+                glVertexAttribPointer(0, 2, l == 1 ? GL_SHORT : GL_FLOAT, l == 1, st, 0);
+                if (l == 2) {
+                    glBindBuffer(GL_ARRAY_BUFFER, bu[1]);
+                    glBufferData(GL_ARRAY_BUFFER, sizeof(e), e, use);
+                }
+                glVertexAttribPointer(1, 4, l == 1 ? GL_FLOAT : GL_UNSIGNED_BYTE, l != 1, l == 2 ? 4 : st,
+                                      (const void *)(ULONG)pm_lay[l].col);
+                glEnableVertexAttribArray(0);
+                glEnableVertexAttribArray(1);
+                is = 0;
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+                if (types[k]) {
+                    is = pm_indices(types[k], idx);
+                    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, bu[2]);
+                    glBufferData(GL_ELEMENT_ARRAY_BUFFER, PM_QUADS * 6 * is, idx, GL_STATIC_DRAW);
+                }
+                if (way)
+                    prepare_mesh(types[k]);
+                /* changed before the first draw: colours, and quad 5 gone */
+                pm_change(l, bu, 20, 10, 1, var);
+                if (is)
+                    glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 5 * 6 * is, 6 * is, none);
+                var[5] = -1;
+                if (way && (k & 1)) /* the others: the draw takes the change up */
+                    prepare_mesh(types[k]);
+                glClear(GL_COLOR_BUFFER_BIT);
+                pm_draw(types[k], 5);
+                ok = pm_is(var, pm_lay[l].name);
+                /* changed in the job that drew it, prepared there too */
+                pm_draw(types[k], 5);
+                pm_change(l, bu, 33, 7, 2, var);
+                if (way)
+                    prepare_mesh(types[k]);
+                glClear(GL_COLOR_BUFFER_BIT);
+                pm_draw(types[k], 5);
+                /* what is drawn stays as it was: prepared and changed in the job still open
+                 * (colours, and quad 9 gone), then after it was given to the GPU */
+                if (way)
+                    prepare_mesh(types[k]);
+                {
+                    signed char later[PM_QUADS];
+                    memcpy(later, var, sizeof(later));
+                    pm_change(l, bu, 0, 4, 3, later);
+                    if (is) {
+                        glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 9 * 6 * is, 6 * is, none);
+                        later[9] = -1;
+                    }
+                    glFlush();
+                    if (way)
+                        prepare_mesh(types[k]);
+                    pm_change(l, bu, 60, 4, 3, later);
+                    ok = ok && pm_is(var, "changed after the draw");
+                    memcpy(var, later, sizeof(var));
+                }
+                glClear(GL_COLOR_BUFFER_BIT);
+                pm_draw(types[k], 5);
+                ok = ok && pm_is(var, "changed after the flush");
+                /* new data, as large */
+                pm_vertices(l, 0, PM_QUADS, 4, d, e);
+                glBindBuffer(GL_ARRAY_BUFFER, bu[0]);
+                glBufferData(GL_ARRAY_BUFFER, PM_QUADS * 4 * st, d, use);
+                if (l == 2) {
+                    glBindBuffer(GL_ARRAY_BUFFER, bu[1]);
+                    glBufferData(GL_ARRAY_BUFFER, sizeof(e), e, use);
+                }
+                memset(var, 4, sizeof(var));
+                var[5] = -1;
+                if (is)
+                    var[9] = -1;
+                if (way)
+                    prepare_mesh(types[k]);
+                glClear(GL_COLOR_BUFFER_BIT);
+                pm_draw(types[k], 5);
+                ok = ok && pm_is(var, "given anew");
+                glDeleteBuffers(3, bu);
+            }
+            sprintf(msg, "prepare a mesh: %s%s, each index type and none, %s", pm_lay[l].name,
+                    lay == 3 ? " (dynamic)" : "", way ? "prepared" : "at the draw");
+            check(ok && glGetError() == GL_NO_ERROR, msg);
+        }
+
+    /* No arrays, a value that is no index type, buffers without data or with less than a
+     * vertex, prepared for other index types than the one drawn with */
+    glDisableVertexAttribArray(0);
+    glDisableVertexAttribArray(1);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    prepare_mesh(GL_UNSIGNED_SHORT);
+    prepare_mesh(GL_FLOAT);
+    glGenBuffers(3, bu);
+    glBindBuffer(GL_ARRAY_BUFFER, bu[0]);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 12, 0);
+    glEnableVertexAttribArray(0);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, bu[2]);
+    prepare_mesh(GL_UNSIGNED_SHORT);
+    glBufferData(GL_ARRAY_BUFFER, 4, d, GL_STATIC_DRAW);
+    prepare_mesh(GL_UNSIGNED_SHORT);
+    ok = glGetError() == GL_NO_ERROR;
+    memset(var, 0, sizeof(var));
+    pm_vertices(0, 0, PM_QUADS, 0, d, e);
+    is = pm_indices(GL_UNSIGNED_SHORT, idx);
+    glBufferData(GL_ARRAY_BUFFER, PM_QUADS * 4 * 12, d, GL_STATIC_DRAW);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, PM_QUADS * 6 * is, idx, GL_STATIC_DRAW);
+    glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, 12, (const void *)8);
+    glEnableVertexAttribArray(1);
+    prepare_mesh(GL_UNSIGNED_INT);
+    prepare_mesh(GL_UNSIGNED_BYTE);
+    glClear(GL_COLOR_BUFFER_BIT);
+    pm_draw(GL_UNSIGNED_SHORT, -1);
+    ok = ok && pm_is(var, "another type");
+    check(ok && glGetError() == GL_NO_ERROR, "prepare a mesh: nothing there, no index type, another one");
+    glDisableVertexAttribArray(0);
+    glDisableVertexAttribArray(1);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    glDeleteBuffers(3, bu);
+    glDeleteProgram(p);
+    glViewport(0, 0, W, H);
+}
+
+static int mesh_prepared; /* test_mesh: each layout prepared before its draws */
+
 /* Array k of n vertices drawn, each a pixel: read back into px */
 static void mesh_draw(int k, GLboolean norm, ULONG n)
 {
@@ -1148,6 +1648,8 @@ static int mesh_right(int lay, GLubyte *d, ULONG first, ULONG n, const char *wha
 {
     ULONG i, bad = 0;
     int k, j;
+    if (mesh_prepared)
+        prepare_mesh(0);
     for (k = 0; k < 4; k++) {
         const struct mesh_arr *a = &mesh_lay[lay].a[k];
         mesh_draw(k, a->norm, n);
@@ -1162,7 +1664,7 @@ static int mesh_right(int lay, GLubyte *d, ULONG first, ULONG n, const char *wha
     return !bad;
 }
 
-static void test_mesh(void)
+static void test_mesh(int prepared)
 {
     const ULONG strip = 128UL << 10;
     GLubyte *d = malloc(52UL * MESH_N + 64);
@@ -1174,6 +1676,7 @@ static void test_mesh(void)
         free(d);
         return;
     }
+    mesh_prepared = prepared;
     glUseProgram(p);
     mesh_pick = glGetUniformLocation(p, "pick");
     glBindBuffer(GL_ARRAY_BUFFER, 0);
@@ -1218,7 +1721,7 @@ static void test_mesh(void)
         glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)size, d, GL_STATIC_DRAW);
         mesh_arrays(lay, 1234);
         ok = ok && mesh_right(lay, d, 1234, MESH_N - 1234, "from a later vertex on");
-        sprintf(msg, "mesh: %s", mesh_lay[lay].name);
+        sprintf(msg, "mesh: %s%s", mesh_lay[lay].name, prepared ? ", prepared" : "");
         check(ok && glGetError() == GL_NO_ERROR, msg);
         glDeleteBuffers(1, &b);
     }
@@ -1231,6 +1734,8 @@ static void test_mesh(void)
     for (ok = 1, k = 0; k < 14 && ok; k++) {
         int c = k * 5 % 33;
         glVertexAttribPointer((GLuint)mesh_at[3], 4, GL_UNSIGNED_BYTE, GL_TRUE, 36, (const void *)(ULONG)c);
+        if (prepared)
+            prepare_mesh(0);
         mesh_draw(3, 1, MESH_N);
         for (i = 0; i < MESH_N && ok; i++)
             for (j = 0; j < 4 && ok; j++)
@@ -1246,7 +1751,8 @@ static void test_mesh(void)
                 ok = 0;
             }
     }
-    check(ok && glGetError() == GL_NO_ERROR, "mesh: more layouts than copies kept");
+    check(ok && glGetError() == GL_NO_ERROR,
+          prepared ? "mesh: more layouts than copies kept, prepared" : "mesh: more layouts than copies kept");
     glDeleteBuffers(1, &b);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glDisableVertexAttribArray(0);
@@ -1366,7 +1872,12 @@ int main(int argc, char **argv)
     if (!only || !strcmp(only, "tex"))
         test_tex(frames ? frames : 60);
     if (!only || !strcmp(only, "mesh"))
-        test_mesh();
+        test_mesh(0);
+    if (!only || !strcmp(only, "prepare")) {
+        test_prepare_tex();
+        test_prepare_mesh();
+        test_mesh(1);
+    }
     aglDestroyContext(ctx);
     ctx = 0;
     if (!only || !strcmp(only, "refill"))

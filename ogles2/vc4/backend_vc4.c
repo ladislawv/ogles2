@@ -361,6 +361,7 @@ const struct OGLES2Backend ogles2_backend_vc4 = {
     ogles2_vc4_job_free,
     ogles2_vc4_draw,
     ogles2_vc4_draw_free,
+    ogles2_vc4_convert,
     ogles2_vc4_tex_upload,
     ogles2_vc4_tex_store,
     ogles2_vc4_tex_load,

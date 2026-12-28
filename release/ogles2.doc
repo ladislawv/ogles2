@@ -563,8 +563,46 @@ ogles2.library/aglSetParams2                       ogles2.library/aglSetParams2
                the surface size.
            OGLES2_CCT_PISTORM_GET_WINDOW (struct Window **): see
                aglCreateContext2().
+           OGLES2_CCT_PISTORM_PREPARE_TEXTURE (ULONG): a texture's name;
+               its images are copied into the GPU's memory and layout now,
+               not at the first draw that samples it (which takes up to a
+               few milliseconds for a large texture with all its levels).
+               For textures loaded ahead of their first draw: a few in
+               each quiet frame. Give the tag after the texture's last
+               level; a level added later has the copy made again at the
+               next draw. A texture that has its copy, or no complete level
+               0 yet (a cube map: six faces), is left as it is.
+               GL_OUT_OF_MEMORY when there is no memory for the copy. The
+               bindings do not change. The log's lines at the context's end
+               count the copies made at a draw and before it. Libraries up
+               to 1.5-beta3 ignore the tag (a line in the log for each).
+           OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY (ULONG): the type of
+               the indices a mesh is drawn with, GL_UNSIGNED_BYTE,
+               GL_UNSIGNED_SHORT or GL_UNSIGNED_INT, or 0 for
+               glDrawArrays(). The buffers that the enabled vertex arrays
+               read are converted for the GPU now, not at the first draw
+               from them (which takes up to half a millisecond for a mesh
+               of 16,000 vertices). Give it with the mesh's arrays set and
+               enabled, its element buffer bound and its buffers filled.
+               The whole of each GL_STATIC_DRAW buffer that an enabled
+               array reads is converted, once a layout, and the element
+               buffer when the indices are 16-bit ones. GL_DYNAMIC_DRAW and
+               GL_STREAM_DRAW buffers have nothing to prepare. After a
+               later glBufferSubData() only what changed is converted
+               again, after glBufferData() all of it. GL_OUT_OF_MEMORY when
+               there is no memory for it. The log counts these too.
+               Libraries up to 1.5-beta3 ignore the tag (a line in the log
+               for each).
 
    EXAMPLE
+       After a texture's last glCompressedTexImage2D():
+           aglSetParamsTags2(OGLES2_CCT_PISTORM_PREPARE_TEXTURE,
+                             (ULONG)texture, TAG_DONE);
+
+       After a mesh's buffers and glVertexAttribPointer()s:
+           aglSetParamsTags2(OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY,
+                             GL_UNSIGNED_SHORT, TAG_DONE);
+
        After IDCMP_NEWSIZE:
            aglSetParamsTags2(OGLES2_CCT_WINDOW, (ULONG)win,
                              OGLES2_CCT_GET_WIDTH, (ULONG)&w,

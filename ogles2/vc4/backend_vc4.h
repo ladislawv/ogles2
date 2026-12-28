@@ -161,6 +161,8 @@ void ogles2_vc4_defer_free_all(struct vc4_ctx *c, int slot);
 /* draw_vc4.c */
 BOOL ogles2_vc4_draw(struct OGLES2Context *ctx, const struct OGLES2DrawCall *dc);
 void ogles2_vc4_draw_free(struct OGLES2Context *ctx);
+void ogles2_vc4_convert(UBYTE *dst, ULONG dst_stride, const UBYTE *src, ULONG src_stride, ULONG count, GLint n,
+                        GLenum type);
 
 /* texture_vc4.c */
 BOOL ogles2_vc4_tex_upload(struct OGLES2Texture *t);
