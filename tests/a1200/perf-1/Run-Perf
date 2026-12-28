@@ -1,0 +1,53 @@
+; Run-Perf - ogles2's benchmarks with two libraries in turn. See ReadMe.txt.
+;   CD to this directory, then:   Execute Run-Perf
+;   Only one of them:              Execute Run-Perf ONLY=drawbench
+;   One test of it:                Execute Run-Perf ONLY=drawbench TEST=draw_same
+;   Longer tests:                  Execute Run-Perf MS=1500
+; Nothing is installed. Output goes to results/.
+.key ONLY/K,MS/K,TEST/K,ROUNDS/K
+.def ONLY all
+.def MS 400
+.def TEST all
+.def ROUNDS 3
+.bra {
+.ket }
+
+FailAt 21
+If NOT EXISTS bin/a/drawbench
+  Echo "Please CD into the ogles2-perf-1 directory first,"
+  Echo "then run:  Execute Run-Perf"
+  Quit 20
+EndIf
+Assign PERF1: ""
+If NOT EXISTS PERF1:results
+  MakeDir PERF1:results
+EndIf
+Set P1R 1
+Lab again
+If "{ONLY}" EQ "all"
+  Echo "Round $P1R of {ROUNDS}: drawbench"
+  Execute PERF1:One a drawbench $P1R MS={MS} TEST={TEST}
+  Execute PERF1:One b drawbench $P1R MS={MS} TEST={TEST}
+  Echo "Round $P1R of {ROUNDS}: apibench"
+  Execute PERF1:One a apibench $P1R MS=40 TEST={TEST}
+  Execute PERF1:One b apibench $P1R MS=40 TEST={TEST}
+  Echo "Round $P1R of {ROUNDS}: texfirst, meshfirst"
+  Execute PERF1:One a texfirst $P1R
+  Execute PERF1:One b texfirst $P1R
+  Execute PERF1:One a meshfirst $P1R
+  Execute PERF1:One b meshfirst $P1R
+Else
+  Echo "Round $P1R of {ROUNDS}: {ONLY}"
+  Execute PERF1:One a {ONLY} $P1R MS={MS} TEST={TEST}
+  Execute PERF1:One b {ONLY} $P1R MS={MS} TEST={TEST}
+EndIf
+Eval $P1R + 1 TO ENV:P1R >NIL:
+Set P1R `GetEnv P1R`
+If NOT $P1R GT {ROUNDS} VAL
+  Skip again BACK
+EndIf
+UnSet P1R
+Delete ENV:P1R QUIET >NIL:
+Avail FLUSH >NIL:
+Assign PERF1:
+Echo "Done. Results are in results/."

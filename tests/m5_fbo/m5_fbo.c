@@ -13,6 +13,8 @@
  *   levels    level 1 (OES_fbo_render_mipmap), a cube face, glGenerateMipmap
  *             and glTexSubImage2D after rendering, glCopyTexImage2D from it
  *   big       512x512: tile pools of its own
+ *   kept      a complete object's check kept between draws: an attached
+ *             texture's image, a renderbuffer's storage, another object bound
  *   errors    incomplete attachments and sizes, GL_INVALID_FRAMEBUFFER_OPERATION
  *   churn     objects made, drawn into and deleted 40 times
  */
@@ -524,6 +526,66 @@ static void test_big(void)
     glDeleteTextures(1, &t);
 }
 
+/* A complete object's check is kept between draws (fbo.c's fb_gen): what
+ * makes it incomplete after a draw, with no new binding, must still stop the
+ * next draw. An attached texture's new image, a renderbuffer's new storage,
+ * and the change of an object while another is bound. */
+static void test_kept(void)
+{
+    GLuint t = texture(32, 32, GL_NEAREST), f = fbo_tex(t, 0), d, t2, f2;
+    GLenum e;
+    char msg[160];
+    glViewport(0, 0, 32, 32);
+    rect(-1, 1, -1, 1, 0, 1, 0, 0);
+    e = glGetError();
+    sprintf(msg, "kept: drawn into a complete object (0x%04x), %06lx red", e, px(16, 16));
+    check(e == GL_NO_ERROR && px(16, 16) == 0xFF0000, msg);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, 32, 32, 0, GL_LUMINANCE, GL_UNSIGNED_BYTE, 0);
+    rect(-1, 1, -1, 1, 0, 0, 1, 0);
+    e = glGetError();
+    sprintf(msg, "kept: its texture made LUMINANCE, the next draw: 0x%04x (0506)", e);
+    check(e == GL_INVALID_FRAMEBUFFER_OPERATION, msg);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 32, 32, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+    rect(-1, 1, -1, 1, 0, 0, 1, 0);
+    e = glGetError();
+    sprintf(msg, "kept: RGBA again, drawn (0x%04x), %06lx green", e, px(16, 16));
+    check(e == GL_NO_ERROR && px(16, 16) == 0x00FF00, msg);
+    d = renderbuffer(GL_DEPTH_COMPONENT16, 32, 32);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, d);
+    rect(-1, 1, -1, 1, 0, 0, 0, 1);
+    check(glGetError() == GL_NO_ERROR, "kept: a 32x32 depth renderbuffer attached, drawn");
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, 16, 16);
+    rect(-1, 1, -1, 1, 0, 1, 0, 0);
+    e = glGetError();
+    sprintf(msg, "kept: its storage made 16x16, the next draw: 0x%04x (0506)", e);
+    check(e == GL_INVALID_FRAMEBUFFER_OPERATION, msg);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, 32, 32);
+    rect(-1, 1, -1, 1, 0, 1, 0, 0);
+    check(glGetError() == GL_NO_ERROR, "kept: 32x32 again, drawn");
+    /* The other object bound while this one's texture changes */
+    t2 = texture(32, 32, GL_NEAREST);
+    f2 = fbo_tex(t2, 0);
+    rect(-1, 1, -1, 1, 0, 1, 0, 0);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, 32, 32, 0, GL_LUMINANCE, GL_UNSIGNED_BYTE, 0);
+    rect(-1, 1, -1, 1, 0, 0, 1, 0);
+    e = glGetError();
+    sprintf(msg, "kept: another object drawn into meanwhile (0x%04x)", e);
+    check(e == GL_NO_ERROR, msg);
+    glBindFramebuffer(GL_FRAMEBUFFER, f);
+    rect(-1, 1, -1, 1, 0, 0, 1, 0);
+    e = glGetError();
+    sprintf(msg, "kept: the first bound again, its texture LUMINANCE: 0x%04x (0506)", e);
+    check(e == GL_INVALID_FRAMEBUFFER_OPERATION, msg);
+    default_fb();
+    glDeleteFramebuffers(1, &f2);
+    glDeleteFramebuffers(1, &f);
+    glDeleteRenderbuffers(1, &d);
+    glDeleteTextures(1, &t2);
+    glDeleteTextures(1, &t);
+}
+
 static void test_errors(void)
 {
     GLuint t = texture(32, 32, GL_NEAREST), l, f = fbo_tex(t, 0), r, d;
@@ -636,6 +698,7 @@ int main(void)
     test_colourrb();
     test_levels();
     test_big();
+    test_kept();
     test_errors();
     test_churn();
 

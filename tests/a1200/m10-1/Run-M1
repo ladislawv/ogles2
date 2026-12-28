@@ -1,0 +1,68 @@
+; Run-M1 - ogles2 M10 run 1: what a draw reads after a change. See ReadMe.txt.
+;   CD to this directory, then:   Execute Run-M1
+;   After a reboot in the middle:  Execute Run-M1 FROM <step>
+; Nothing is installed: libs/ is added to LIBS: for the run and removed at the
+; end. Output goes to results/.
+.key FROM/K
+.def FROM 1
+.bra {
+.ket }
+
+FailAt 21
+If NOT EXISTS libs/ogles2.library
+  Echo "Please CD into the ogles2-m10-1 directory first,"
+  Echo "then run:  Execute Run-M1"
+  Quit 20
+EndIf
+
+Assign M10R1: ""
+If NOT EXISTS M10R1:results
+  MakeDir M10R1:results
+EndIf
+Echo "ogles2 M10 run 1, starting at step {FROM}" >>M10R1:results/00-progress.txt
+Date >>M10R1:results/00-progress.txt
+Assign LIBS: M10R1:libs ADD
+Avail FLUSH >NIL:
+SetEnv OGLES2/LogFile M10R1:results/ogles2.log
+CD M10R1:bin
+
+If NOT {FROM} GT 1 VAL
+  Echo "Step 1 of 4: every part (nothing to see)"
+  M10R1:bin/m10_change >M10R1:results/1-all.txt
+  Echo "step 1 done" >>M10R1:results/00-progress.txt
+EndIf
+
+If NOT {FROM} GT 2 VAL
+  Echo "Step 2 of 4: buffers changed at random, longer (nothing to see)"
+  M10R1:bin/m10_change TEST=vbo SEED=2 FRAMES=150 >M10R1:results/2-vbo.txt
+  Echo "step 2 done" >>M10R1:results/00-progress.txt
+EndIf
+
+If NOT {FROM} GT 3 VAL
+  Echo "Step 3 of 4: textures changed at random, longer (nothing to see)"
+  M10R1:bin/m10_change TEST=tex SEED=3 FRAMES=200 >M10R1:results/3-tex.txt
+  M10R1:bin/m10_change TEST=tex SEED=4 FRAMES=200 >M10R1:results/3-tex-2.txt
+  Echo "step 3 done" >>M10R1:results/00-progress.txt
+EndIf
+
+; Every context multisampled: whole cells of one colour, so the same pictures.
+If NOT {FROM} GT 4 VAL
+  Echo "Step 4 of 4: every part with 4x MSAA (nothing to see)"
+  SetEnv OGLES2/MSAA 4
+  M10R1:bin/m10_change SEED=5 FRAMES=30 >M10R1:results/4-msaa.txt
+  UnSetEnv OGLES2/MSAA
+  Echo "step 4 done" >>M10R1:results/00-progress.txt
+EndIf
+
+CD M10R1:
+UnSetEnv OGLES2/LogFile
+Assign LIBS: M10R1:libs REMOVE
+Avail FLUSH >NIL:
+If NOT EXISTS M10R1:results/notes.txt
+  Copy M10R1:notes-template.txt M10R1:results/notes.txt
+EndIf
+Echo "finished" >>M10R1:results/00-progress.txt
+Date >>M10R1:results/00-progress.txt
+Assign M10R1:
+Echo ""
+Echo "Done. Results are in results/."

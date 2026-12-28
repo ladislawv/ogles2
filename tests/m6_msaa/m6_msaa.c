@@ -15,6 +15,16 @@
  *             outlives both (dEQP-GLES2 multisample.stencil)
  *   fbo       a framebuffer object in an MSAA context: single-sampled, drawn
  *             and sampled as before
+ *   samples   random scenes (triangles tested, blended and with a sample
+ *             coverage, clears of all or a part) drawn in one piece, then
+ *             rendered in several (glReadPixels, glFlush, glFinish, a
+ *             framebuffer object in between): the same picture to the bit,
+ *             in each depth format and four sizes (the bitmap changed). The
+ *             colour's four samples must outlive the flushes (until 1.5
+ *             they were averaged; the test is ogles3's of 2026-12-26)
+ *   outside   what others write into the bitmap between two such parts, or
+ *             between two frames, stays: another context, the program itself
+ *             (between frames)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,6 +34,7 @@
 #include <cybergraphx/cybergraphics.h>
 #include <proto/exec.h>
 #include <proto/graphics.h>
+#include <proto/cybergraphics.h>
 #include <proto/ogles2.h>
 #include "../common/smooth_shaders.h"
 #include "../common/tex_shaders.h"
@@ -33,6 +44,7 @@
 #endif
 
 struct GfxBase *GfxBase;
+struct Library *CyberGfxBase;
 static int failures, checks;
 static GLuint smooth, tex1;
 #define W 256
@@ -141,6 +153,265 @@ static void *context(struct BitMap *bm, ULONG msaa)
     return ctx;
 }
 
+/* ---- samples: the same scene whole and in parts ---- */
+
+static unsigned long rs, rsplit;
+static int rnd(unsigned long *st, int n)
+{
+    *st = *st * 1103515245UL + 12345UL;
+    return (int)(((*st >> 16) & 0x7fff) % (unsigned long)n);
+}
+static GLfloat rf(void) { return (GLfloat)rnd(&rs, 1000) * 0.0022f - 1.1f; }
+
+static GLuint side_tex, side_fbo;
+static void side_make(void)
+{
+    glGenTextures(1, &side_tex);
+    glBindTexture(GL_TEXTURE_2D, side_tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 32, 32, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glGenFramebuffers(1, &side_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, side_fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, side_tex, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+static void side_free(void)
+{
+    glDeleteFramebuffers(1, &side_fbo);
+    glDeleteTextures(1, &side_tex);
+}
+
+static const GLfloat slant_left[6] = {-0.9f, -0.9f, -0.2f, -0.8f, -0.6f, 0.9f};
+static const GLfloat small[6] = {-0.5f, -0.5f, 0.5f, -0.5f, 0, 0.5f};
+
+/* The frame so far is rendered. */
+static void split(int kind, int w, int h)
+{
+    GLubyte p[4];
+    switch (kind) {
+    case 0: glReadPixels(w / 2, h / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p); break;
+    case 1: glFlush(); break;
+    case 2: glFinish(); break;
+    default:
+        glBindFramebuffer(GL_FRAMEBUFFER, side_fbo);
+        glViewport(0, 0, 32, 32);
+        tri(small, 0, 1, 1, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, w, h);
+        break;
+    }
+}
+
+/* 48 steps from `seed`; parts: about one step in four followed by a split. */
+static int scene(unsigned long seed, int w, int h, int parts)
+{
+    int i, k, n = 0;
+    rs = seed;
+    rsplit = seed ^ 0x5a5a5a5aUL;
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_SAMPLE_COVERAGE);
+    glDisable(GL_SCISSOR_TEST);
+    glViewport(0, 0, w, h);
+    glClearColor(0.1f, 0.2f, 0.3f, 1);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+    for (i = 0; i < 48; i++) {
+        int op = rnd(&rs, 16);
+        if (op == 0) {
+            glClear(GL_DEPTH_BUFFER_BIT);
+        } else if (op == 1 || (op == 2 && i < 16)) { /* a part, or all of it early on */
+            if (op == 1) {
+                glEnable(GL_SCISSOR_TEST);
+                glScissor(rnd(&rs, w), rnd(&rs, h), w / 5 + 1, h / 5 + 1);
+            }
+            glClearColor((GLfloat)rnd(&rs, 5) * 0.25f, 0.5f, 0.25f, 1);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glDisable(GL_SCISSOR_TEST);
+        } else {
+            GLfloat v[6], r, g, b, a, z;
+            for (k = 0; k < 6; k++)
+                v[k] = rf();
+            if (rnd(&rs, 2)) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
+            if (rnd(&rs, 3) == 0) glEnable(GL_BLEND); else glDisable(GL_BLEND);
+            if (rnd(&rs, 2)) glEnable(GL_SAMPLE_COVERAGE); else glDisable(GL_SAMPLE_COVERAGE);
+            k = rnd(&rs, 5);
+            glSampleCoverage((GLfloat)k * 0.25f, rnd(&rs, 2) ? GL_TRUE : GL_FALSE);
+            glDepthFunc(GL_LEQUAL);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            r = (GLfloat)rnd(&rs, 256) / 255.0f;
+            g = (GLfloat)rnd(&rs, 256) / 255.0f;
+            b = (GLfloat)rnd(&rs, 256) / 255.0f;
+            a = (GLfloat)rnd(&rs, 256) / 255.0f;
+            z = rf() * 0.8f;
+            {
+                GLfloat p[9];
+                for (k = 0; k < 3; k++) {
+                    p[k * 3] = v[k * 2];
+                    p[k * 3 + 1] = v[k * 2 + 1];
+                    p[k * 3 + 2] = z;
+                }
+                glUseProgram(smooth);
+                glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, p);
+                glEnableVertexAttribArray(0);
+                glDisableVertexAttribArray(1);
+                glVertexAttrib4f(1, r, g, b, a);
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+            }
+        }
+        if (parts && rnd(&rsplit, 4) == 0) {
+            split(rnd(&rsplit, 4), w, h);
+            n++;
+            if (rnd(&rsplit, 4) == 0) /* and a part that draws nothing */
+                split(1 + rnd(&rsplit, 2), w, h);
+        }
+    }
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_SAMPLE_COVERAGE);
+    return n;
+}
+
+/* Scenes `from` on; the pixels that differ, and the splits made. */
+static long scenes(int w, int h, int from, int count, long *splits)
+{
+    GLubyte *p1 = malloc((size_t)w * h * 4), *p2 = malloc((size_t)w * h * 4);
+    long diff = 0;
+    int i, k;
+    for (i = from; p1 && p2 && i < from + count; i++) {
+        unsigned long seed = 77777UL * (unsigned long)(i + 1);
+        scene(seed, w, h, 0);
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, p1);
+        *splits += scene(seed, w, h, 1);
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, p2);
+        for (k = 0; k < w * h; k++)
+            if (memcmp(p1 + k * 4, p2 + k * 4, 4))
+                diff++;
+        if (i & 1)
+            aglSwapBuffers();
+    }
+    if (!p1 || !p2)
+        diff = -1;
+    free(p1);
+    free(p2);
+    return diff;
+}
+
+static struct BitMap *bitmap(int w, int h)
+{
+    return AllocBitMap((ULONG)w, (ULONG)h, 32, BMF_MINPLANES | BMF_SPECIALFMT | SHIFT_PIXFMT(PIXFMT_BGRA32), 0);
+}
+
+static void samples_test(void)
+{
+    /* the last two without MSAA: the same splits, never a difference */
+    static const int depth[6] = {24, 16, 32, 0, 24, 16}, msaa[6] = {4, 4, 4, 4, 0, 0};
+    static const int size[4][2] = {{256, 128}, {640, 480}, {33, 17}, {250, 131}};
+    struct BitMap *bm[4];
+    char msg[160];
+    int d, k;
+    for (k = 0; k < 4; k++)
+        bm[k] = bitmap(size[k][0], size[k][1]);
+    for (d = 0; d < 6 && bm[0] && bm[1] && bm[2] && bm[3]; d++) {
+        ULONG err = 0;
+        void *ctx = aglCreateContextTags2(&err, OGLES2_CCT_BITMAP, (ULONG)bm[0], OGLES2_CCT_DEPTH, (ULONG)depth[d],
+                                          OGLES2_CCT_STENCIL, depth[d] == 24 ? 8UL : 0UL, OGLES2_CCT_PISTORM_MSAA,
+                                          (ULONG)msaa[d], TAG_DONE);
+        if (!ctx) {
+            sprintf(msg, "samples: a context with depth %d (error %lu)", depth[d], (unsigned long)err);
+            check(0, msg);
+            continue;
+        }
+        aglMakeCurrent(ctx);
+        programs();
+        side_make();
+        for (k = 0; k < 4; k++) {
+            long splits = 0, diff;
+            if (k)
+                aglSetBitmap(bm[k]);
+            diff = scenes(size[k][0], size[k][1], d * 100 + k * 10, 6, &splits);
+            sprintf(msg, "samples: %s, depth %d, %dx%d: 6 scenes in %ld parts more, %ld pixels differ (0)",
+                    msaa[d] ? "4x" : "no MSAA", depth[d], size[k][0], size[k][1], splits, diff);
+            check(diff == 0 && splits > 20, msg);
+        }
+        side_free();
+        glDeleteProgram(smooth);
+        glDeleteProgram(tex1);
+        check(glGetError() == GL_NO_ERROR, "samples: no GL error");
+        aglDestroyContext(ctx);
+    }
+    for (k = 0; k < 4; k++)
+        if (bm[k])
+            FreeBitMap(bm[k]);
+}
+
+/* ---- outside: the bitmap written by others ---- */
+
+static int pixel(int x, int y, int r, int g, int b)
+{
+    GLubyte p[4] = {9, 9, 9, 9};
+    glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p);
+    return p[0] == r && p[1] == g && p[2] == b;
+}
+
+static void outside_test(struct BitMap *bm)
+{
+    static const GLfloat right[6] = {0.4f, -0.9f, 0.9f, -0.8f, 0.6f, 0.9f};
+    static const GLfloat mid[6] = {-0.1f, -0.5f, 0.2f, -0.5f, 0.05f, 0.5f};
+    char msg[160];
+    void *a, *b;
+    int ok1, ok2, ok3;
+    /* Another context on the same bitmap */
+    if (!(a = context(bm, 4)))
+        return;
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    tri(slant_left, 0, 1, 0, 0);
+    glFinish();
+    if ((b = context(bm, 4))) {
+        GLuint sb = smooth, tb = tex1;
+        tri(right, 0, 0, 1, 0); /* on the picture it finds */
+        glFinish();
+        aglMakeCurrent(a);
+        programs();
+        tri(mid, 0, 0, 0, 1);
+        ok1 = pixel(W * 22 / 100, H / 4, 255, 0, 0);
+        ok2 = pixel(W * 81 / 100, H / 4, 0, 255, 0);
+        ok3 = pixel(W * 52 / 100, H / 2, 0, 0, 255);
+        sprintf(msg, "outside: what another context drew between two parts stays (%d %d %d: 1 1 1)", ok1, ok2, ok3);
+        check(ok1 && ok2 && ok3, msg);
+        aglMakeCurrent(b);
+        glDeleteProgram(sb);
+        glDeleteProgram(tb);
+        aglDestroyContext(b);
+        aglMakeCurrent(a);
+    }
+    /* The program itself, between two frames */
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    tri(slant_left, 0, 1, 0, 0);
+    glFinish();
+    tri(mid, 0, 0, 0, 1);
+    aglSwapBuffers();
+    glFinish();
+    {
+        struct RastPort rp;
+        InitRastPort(&rp);
+        rp.BitMap = bm;
+        FillPixelArray(&rp, W * 3 / 4, H / 4, W / 8, H / 2, 0x00ff00ffUL);
+    }
+    tri(small, 0, 1, 1, 0);
+    glFlush();
+    tri(small, 0, 0, 1, 1);
+    ok1 = pixel(W * 22 / 100, H / 4, 255, 0, 0);
+    ok2 = pixel(W * 80 / 100, H / 2, 255, 0, 255);
+    ok3 = pixel(W / 2, H / 2, 0, 255, 255);
+    sprintf(msg, "outside: what the program drew between two frames stays (%d %d %d: 1 1 1)", ok1, ok2, ok3);
+    check(ok1 && ok2 && ok3, msg);
+    glDeleteProgram(smooth);
+    glDeleteProgram(tex1);
+    check(glGetError() == GL_NO_ERROR, "outside: no GL error");
+    aglDestroyContext(a);
+}
+
 static const GLfloat slant[6] = {-0.9f, -0.9f, 0.9f, -0.6f, -0.2f, 0.9f};
 
 int main(void)
@@ -153,8 +424,9 @@ int main(void)
     char msg[160];
     printf("ogles2 M6: 4x MSAA on the default framebuffer\n");
     GfxBase = (struct GfxBase *)OpenLibrary((STRPTR) "graphics.library", 39);
-    if (!GfxBase || !OGLES2Open()) {
-        printf("needs graphics 39 and %s\n", OGLES2NAME);
+    CyberGfxBase = OpenLibrary((STRPTR) "cybergraphics.library", 40);
+    if (!GfxBase || !CyberGfxBase || !OGLES2Open()) {
+        printf("needs graphics 39, cybergraphics 40 and %s\n", OGLES2NAME);
         return 20;
     }
     bm = AllocBitMap(W, H, 32, BMF_MINPLANES | BMF_SPECIALFMT | SHIFT_PIXFMT(PIXFMT_BGRA32), 0);
@@ -312,6 +584,9 @@ int main(void)
     glDeleteProgram(tex1);
     check(glGetError() == GL_NO_ERROR, "no GL error left over");
     aglDestroyContext(ctx);
+
+    samples_test();
+    outside_test(bm);
     after = AvailMem(MEMF_ANY);
     sprintf(msg, "destroy returns the memory (%ld bytes difference)", (long)after - (long)before);
     check(after + 32768 >= before, msg);

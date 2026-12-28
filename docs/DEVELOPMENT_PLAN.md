@@ -1618,6 +1618,8 @@ M6's exit criterion. Each row is a workload measured on the test A1200 (Pi 4B, E
 
 **Done (2026-12-02, in `ogles2pi3`'s branch `ogles2pi3-beta`, not released): the colour undefined after `aglSwapBuffers`** (§7.2; ogles3's `6c2206a` ported; `docs/PI3_PLAN.md` §10 has the runs). `OGLES2_CCT_PISTORM_SWAP_BEHAVIOR` (`OGLES2_CCT_PISTORM_MIN + 7`, EGL's values) or `ENV:OGLES2/SwapPreserve` chooses; destroyed by default, preserved for `OGLES2_CCT_BITMAP`; a colour discard of the default framebuffer with no job open is honoured now (it was ignored). On the Pi 4 card every package touched passes (`m1-1` 67/0 with the new checks, `m2-5`'s pictures identical); Quake III at 1920x1080 15.2 ms a frame against 16.6 preserved (65.7 / 60.3 fps), at 640x480 no difference; the screenshots differ only as two runs of one setting do. Owed: the Pi 3 card.
 
+**First (2026-12-28): [`PI3_PLAN.md`](PI3_PLAN.md) §11,** ogles3 1.1's fixes and speed work in this library, for both cards (branch `from-ogles3`; its steps say what is done).
+
 **Next, in order (M6: ecosystem, sharing and performance, §9):**
 1. **After the release:**
    - the next archives to carry the fullscreen window drawn without the copy (2026-10-20, above) and SDL2's relative mouse mode and AHI fix (2026-10-21, above);

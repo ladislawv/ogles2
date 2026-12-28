@@ -8,7 +8,7 @@ lives here until it is finished and tested; then it goes into `ogles2`, and the 
 Pis comes from there (PD8).
 [`DEVELOPMENT_PLAN.md`](DEVELOPMENT_PLAN.md) stays the plan of the library (its §13 the Pi 4
 status); this one covers what the Pi 3 adds. Its §10 is the status and the work queue of the Pi 3
-work.
+work, its §11 the plan for bringing ogles3 1.1's fixes and speed work here (2026-12-28).
 
 **How facts are marked.** Facts without a mark were checked on 2026-11-03 in one of: this
 repository; Mesa at the pinned commit `74b6971` (`~/mesa-build/mesa` in WSL, with
@@ -1284,6 +1284,8 @@ Everything that can run here runs here first (the developer, 2026-11-03).
 - **PD10 (2026-11-07): betas from `ogles2pi3` first.** The Pi 3 work is released as 1.4 betas from this
   repository (library version 1.4, `OGLES2_RELEASE` "1.4-beta1"); P7, the merge into `ogles2` and the
   release from there, is postponed until the developer says so.
+- **PD11 (2026-12-28): ogles3 1.1's fixes and speed work come into this library** (§11), all of it written and
+  tested with the Pi 4 card first; the runs on the Pi 3 card come last, together.
 
 ## 10. Status and next steps
 
@@ -1300,6 +1302,9 @@ branch **`ogles2pi3-beta`**. Its newest release is **1.5-beta3** (tag `v1.5-beta
   library 1.5 (1.5-beta1; `DEVELOPMENT_PLAN.md` §7.2 from "Page flipping revisited" on); the binner's tile state address, `ogles2`'s
   GitHub issue 7, Pi 4 only (1.5-beta2); large shaders on the Pi 3, patch 0023 (1.5-beta3). All of it has run on the Pi 3 card
   (2026-12-12 to 12-15), all but beta 3's archives on the Pi 4 card.
+
+**The next work is §11 (2026-12-28, not begun): ogles3 1.1's fixes and speed work in this library,** the Pi 4 card first, the Pi 3 card
+last (PD11). It takes in items 1 to 3 below: item 3's archives on the Pi 4 card in its step 0, items 1 and 2 in its step 9.
 
 **Next, in order:**
 1. **The one open fault: `boing2026 TOUR` failed once on the Pi 3** (2026-12-15, "Release 1.5-beta3", the last entry below): the program
@@ -2551,3 +2556,220 @@ were written on, read that section's "Another machine" first.
      back newly booted each time (by itself or by hand is not known); nothing of ogles2 ran then.
    - **Owed on the Pi 3 card still:** the upload package, `p5-1`, Quake III with `r_swapInterval 1` and
      destroyed against preserved.
+
+## 11. Plan: ogles3 1.1's work in this library (2026-12-28; steps 0 and 1 in work)
+
+ogles3 grew from this library's Pi 4 code. Its release 1.1 (December 2026) has fixes and speed work, made since November, in code
+that is still the same here. This section says what comes over, in which order, and how each part is checked. Only code was
+read for it (2026-12-28, ogles3 at `4a9455b`, this repository at `2e99e84`): **every speed figure below was measured with ogles3 on
+the Pi 4; nothing has been measured with this library or on the Pi 3.** ogles3's plan (`docs/GLES3_PLAN.md` there) has each change's
+story; the commits named here are its commits.
+
+**The order, by the developer's decision (PD11): all of it is written and tested with the Pi 4 card first; every run on the Pi 3 card
+comes last, in one go (step 9).**
+
+### 11.1 Rules of this work
+
+- **A branch of its own, `from-ogles3`, from `ogles2pi3-beta`** (made 2026-12-28). `ogles2pi3-beta` stays as released until step 9 has passed:
+  until then the new branch holds shared code never run on a Pi 3, and an urgent fix must be able to go out without it.
+- **A commit an item, not a step,** each building both backends: a fault first seen on the Pi 3 weeks later is then found by trying
+  commits.
+- **What the Pi 3 will run is checked as far as the Pi 4 card allows.** The front end is the same code on both. The Pi 3 backend's CPU
+  loops (vertex conversion, tiling) are plain 68k code: a test program runs the old and the new loop on the Pi 4 card and compares every
+  byte. What needs the VC4 itself waits for step 9.
+- **A probe letter turns each new Pi 3 path off** (`ENV:OGLES2/Probe`: the split 4x MSAA frame, the uniform streams, the texture
+  loads and stores, native ETC1), so that step 9 can tell them apart without a new build.
+- **The Pi 4 keeps behaving as release 1.3.3** (§5.1): the same pictures, no test lost, nothing slower. Meant to change: the faults of
+  step 1, and what step 7 adds to the extension string.
+- **Comparisons:** beta 3's library (tag `v1.5-beta3`) and the new one, both built as 1.99 without the synchronous log, run with
+  `LIB=<library> p5_run.sh`. After each change of the library within one boot: `EmuControl NOCACHE SILENT`, then `EmuControl CACHE
+  SILENT` (the newer Emu68 beta keeps stale JIT code otherwise, and programs crash; ogles3's plan, 2026-12-21). Code placement alone
+  moves a draw's time by a few percent: a small difference counts only if it holds over several builds with different layouts.
+- The shader compiler does not change in steps 0 to 6.
+
+### 11.2 The steps
+
+| Step | What | For | Done when |
+|---|---|---|---|
+| **0** | The ground: branch, benchmarks and tests brought over, beta 3 measured on the Pi 4 card | both | beta 3's figures are in this section; the new tests run, and those for step 1's Pi 4 faults fail with beta 3 |
+| **1** | The faults | both, some Pi 4 only | those tests pass on the Pi 4 card |
+| **2** | The draw path | both | `drawbench`: the named draws faster, none slower |
+| **3** | The CPU's loops: vertex conversion, memory, new buffers | both | old and new loops give the same bytes; `meshfirst` faster |
+| **4** | Textures on the Pi 4 | Pi 4 | `texfirst` faster; the texture and framebuffer tests as before |
+| **5** | The Pi 3's own paths, written; their CPU parts checked on the Pi 4 card | Pi 3 | it builds; the loops compared |
+| **6** | ETC1 kept compressed; the prepare tags | both | the pictures as before, an eighth of the memory; no stall at a prepared object's first draw |
+| **7** | Extensions that need no compiler work | both | a test for each; dEQP's cases for them |
+| **8** | The whole check on the Pi 4 card | Pi 4 | everything as in step 0 or better |
+| **9** | **The Pi 3 card: every test and measurement for it** (§11.4) | Pi 3 | no worse than beta 3; Mesa's baseline kept |
+| **10** | The next beta, when the owner asks for it | both | the archives run on both cards |
+
+Steps 1 and 2 bring the most. A beta could be made after any step from 1 on, but it would need step 9 for what it contains.
+
+### 11.3 The steps in detail
+
+**Step 0, the ground.**
+- **Done (2026-12-28):** ogles3's `drawbench.c`, `apibench.c`, `texfirst.c` and `meshfirst.c` in `tests/perf`, for OpenGL ES 2.0. In
+  `drawbench` the scenes of ogles3 that need vertex array objects have versions without them (`scene_draw`, `scene_index_updates`,
+  `fbo_scene_draw`). Package `perf-1` runs all four with two libraries by turns; `tools/perf/abcmp.py` makes the table of its results,
+  the best of the rounds for each line; `tools/perf/lib99.sh` builds the libraries to compare, from a revision or the files as they are.
+- `convbench`, `memcheck` and `texelcheck`, which compare CPU loops with the ones they replace, come with step 3.
+- **Done (2026-12-28):** `tests/m10_change`, package `m10-1`: ogles3's checks of index ranges, of buffers changed in place, of repeated
+  draws, and of buffers and textures changed at random between draws against a model (`m8_draw`, `m8_updates`); new, a static buffer
+  of 24 KB given again before each of 600 draws of one frame, and the memory after its context's end. `m6_msaa` draws scenes at random
+  whole and in parts and compares every pixel (`e7ae961`'s check); `m5_fbo` changes a complete object's attachments between draws
+  (`2f97b56`'s). Prepared textures and meshes: with step 6.
+- **Beta 3 with these tests (Pi 4 card):** m10-1 60 checks passed and 2 failed, both the memory after the 600 refills (13.2 MB less: they
+  are gone until a reboot; each run took 110 s, a line on the serial port for each lost block). m6-10 243 passed and 16 failed: every
+  size and depth format in 4x MSAA, 1,000 to 230,000 pixels a case; without MSAA none differs. So both faults of step 1 show, and
+  nothing else fails.
+- **Beta 3's speed** (`ogles2-perf-1-20261228-141745`; best of three rounds; the same code built twice agrees within 3 % in `drawbench`, 7 %
+  in `apibench`), ns a call or draw:
+
+  | `drawbench` | ns | `drawbench` | ns |
+  |---|---|---|---|
+  | `glVertexAttribPointer` | 127 | `draw_blendfunc_switched` | 11,230 |
+  | `glUniform4f` | 330 | `draw_depthfunc_switched` | 10,045 |
+  | `glUniformMatrix4fv` | 653 | `draw_program_switched` | 10,259 |
+  | `glBufferSubData_960B` | 887 | `draw_texture_switched` | 9,035 |
+  | `glBufferData_960B` | 962 | `draw_matrix_pointers` | 12,772 |
+  | `draw_same` | 8,506 | `draw_lit_matrix` | 11,833 |
+  | `draw_static_indexed` | 6,844 | `scene_draw` | 9,392 |
+  | `draw_static_meshes` | 6,931 | `scene_index_updates` | 135,038 |
+  | `draw_client_arrays` | 8,237 | `fbo_draw_same` | 10,147 |
+  | `draw_blend_toggled` | 10,731 | `fbo_scene_draw` | 10,934 |
+  | `draw_then_depth_clear` | 23,908 | `frame_mix_per_draw` | 17,982 (783 fps) |
+
+  `apibench`: `draw_static_sub128` 158,222 (against `draw_dynamic_sub128` 8,190), `draw_skin_96vec4` 17,247, `image_rgba8` 1.31 ms,
+  `sub61_rgba8` 166 us, `image_rgba_half` 26.7 ms, `image_etc1` 4.74 ms, `memcpy_64K` 16.1 us. `texfirst`, 1024x1024: RGBA8 loaded in
+  10.4 ms, its first draw 12.6 ms; ETC1 105 ms and 12.7 ms; BC3's first draw 7.2 ms.
+- **Still to do, beta 3 on the Pi 4 card, for comparison:** its archives (owed, §10 item 3); m1-5, m2-4, m2-5, m6-6, m6-8, m7-2 to
+  m7-6, m8-1, m9-1, `upload`; gears (m6-1), Quake III (m6-5).
+
+**Step 1, the faults.**
+
+| Fault here | ogles3's fix | Where | Chip | Check |
+|---|---|---|---|---|
+| **GPU memory leaks:** a frame's retire list holds 128 blocks (`v3d_frame.h:58`); past that, a block replaced during a job is lost and a line goes to the serial port | `5653559`: 1,024 entries; nearly full, the job is rendered first and the block freed at once | `share.c`, `v3d_frame.h` | Pi 4 (VC4 has a linked list) | the 2,000 refills: 0 bytes left at the context's end |
+| **Compiled programs outlive their compiler:** `OGLES2Cache:` files are found by the source's hash alone | `939f6ff`: a drawer per compiler, `OGLES2Cache:<id>/<hex digit>/` | `compiler.c`, `program.c` (`.v3dp`, `.vc4p`, `.vc4k`) | both | a second compiler compiles anew; `PROGDIR:shaders/` is read as before |
+| **4x MSAA loses edge samples** when a frame is rendered in parts (`glReadPixels`, `glFlush`, `glFinish`, a framebuffer object in between): only the resolved colour is stored and loaded | `e7ae961`: all four samples stored and loaded in such a frame | `v3d/job_v3d.c`, `fbo_v3d.c` | Pi 4 here; the Pi 3's own version in step 5 | `m6_msaa`: whole and in parts the same to the bit |
+| **Early Z with 16-bit depth loaded back** in 4x MSAA, and with odd frame sizes, loses samples (GFXH-1918) | `e7ae961` | `v3d/draw_v3d.c`, `job_v3d.c` | Pi 4 | the same test, odd sizes, `GL_DEPTH_COMPONENT16` |
+| **`Buffers auto` refuses VideoCore.card 1.20** for RGB2RTG, whose screens flip properly | `ba69f6f` | `display.c`, `card_flips_asleep` | Pi 4 (`auto` keeps one buffer on VC4) | the log line with that card's version |
+
+Small, in the same step: a cap on the log file (`LogMax`), the build's date and release in the log's first line (`b661060`),
+`OGLES2OpenVersion()` for programs that need a newer library, a command list's blocks capped at 8 MB (Pi 4).
+
+Two consequences of the cache change:
+- After each compiler update a program compiles once more: seconds on the Pi 3, about 30 s for the largest seen. The files
+  directly in `OGLES2Cache:` are not read any more; the installer offers to delete them, and the ReadMe's advice to do so by hand goes.
+- `p5_run.sh`'s stand-in for the compiler is always the same few bytes, so every PC compiler would share one drawer: the stand-in gets
+  the PC compiler's stamp (`$V3DGLSLC-STAMP:`).
+
+**Step 2, the draw path (both chips; all in the front end).** In this order, each measured alone:
+
+| Change | ogles3 | Gain there | Here |
+|---|---|---|---|
+| **Index ranges remembered:** 512 sets of 4; an element buffer notes which 256 bytes changed, so only ranges a change touches are scanned again | `2ba5bb7` | a scene of 400 meshes 15.2 -> 9.5 us a draw (vertex array objects included) | none kept: `glDrawElements` scans every index at each draw (`draw.c`, from line 526), about 25 ns an index on the Pi 4, also where the GPU reads the kept index copy |
+| **Clock reads only with a probe** | `724d7a4`, `1985c46` | 0.29 us a draw; `glBufferSubData` 0.56 -> 0.39 us | two at every draw and every upload |
+| **A framebuffer object's completeness kept** until it or an attachment changes | `2f97b56` | 8.95 -> 5.94 us a draw into one | checked at every draw |
+| **Float uniforms written directly** | `778ab4f` | `glUniformMatrix4fv` 682 -> 527 ns | a call a word |
+| **A static buffer changed between draws** treated as a dynamic one for a while | `c90974b` | 53 -> 8.6 us a draw | its whole GPU copy dropped and made again; the element buffer's too |
+
+The tag for contexts shared within one task (`OGLES3_CCT_PISTORM_SHARE_ONE_TASK`, about 0.5 us a call) is left out until a program
+needs it.
+
+**Step 3, the CPU's loops (both chips).**
+- `runtime.c`'s `memcpy`, `memmove` and `memset` (`c90974b`): long words also when the addresses differ in phase, `movem` for blocks.
+- GPU memory and a buffer's shadow no longer cleared when they are about to be written whole (`ea2e2dd`). Still cleared: a buffer made
+  without data, and a copy's padding. ogles3, a mesh of 16,000 vertices: loading 891 -> 214 us, its first draw 1,148 -> 524 us.
+- `convert.c` (`ea2e2dd`): 16-bit arrays 23-25 -> 2-3 ns a vertex, bytes of other than 4 components 64-77 -> 1.8 ns. One file for both
+  backends: `v3d/draw_v3d.c` uses all of it; in `vc4/draw_vc4.c` it replaces the plain C loops (floats too), but `GL_FIXED` is still
+  turned into floats there, and the formats keep the vertex keys they have (§4.2).
+- A large static buffer's arrays converted together, strip by strip (`ccfd60d`): a third less time.
+- `texels.c`'s rows for half-float and float textures (`c90974b`), only if `texfirst` shows them slow here: the 8- and 16-bit rows are
+  fast already.
+
+**Step 4, textures on the Pi 4.** `v3dcore/hw/v3d_hw.c` and `v3d_texture.c` of `32282d7` and `c90974b`, with the calls in
+`texture.c` and `v3d/texture_v3d.c`. The files differ little from ogles3's (315 and 170 changed lines, nearly all of them these
+improvements), so they are taken over nearly whole, without the parts for 3D textures and image formats.
+- Boxes of any size and texels of 1, 2, 4, 8 and 16 bytes moved a block at a time, both ways: a 61x61 box 50 -> 9.5 ns a texel,
+  `glReadPixels` of 640x480 from a framebuffer object 11.9 -> 3.1 ms.
+- One block of memory for a texture and its mipmaps, cleared only where needed: the first draw 1.6 to 6 times faster (BC1 512x512
+  1,120 -> 237 us, RGBA8 1024x1024 12.4 -> 2.7 ms).
+- A texture changed after a draw used it takes an earlier GPU copy back. Last, and only if it stays small here.
+- Check: m2-4, m2-5, m5-1, m6-6, m7-4, m7-5, `m10-1`; dEQP's `texture` and `fbo` groups.
+
+**Step 5, the Pi 3's own paths (written here, run in step 9).**
+1. **4x MSAA in parts.** `struct vc4_target` gets a full-resolution colour buffer beside `zs_full`'s: `VC4_TILE_FULL_RES` (16 KB) a
+   tile, 4.7 MB at 640x480, allocated at the first frame that is split; a load and a store of its own with depth off
+   (`RE_LOAD_` and `STORE_FULL_RESOLUTION_TILE_BUFFER`), the resolved colour stored last as now. It matters more here than on the Pi 4:
+   the library itself splits a frame whose lists fill up (`VC4_CL_BLOCKS`). A bitmap written by others in between must win, as in
+   ogles3.
+2. **Uniform streams.** `write_uniforms` (`draw_vc4.c`) decides word by word, for three shaders at every draw. The loader already
+   records which words come from the constant buffer (`uidx`) and which are special: copy the first kind in a loop, handle only the
+   second, and reuse the coordinate and vertex streams while nothing in them changed (`vertex_uniforms` in `draw_v3d.c`). A debug build
+   writes both ways and compares.
+3. **Texture loads** (`ogles2_vc4_tex_load`: `glReadPixels` from an object, drawn textures read back): a micro-tile at a time instead of
+   a texel, as the store does.
+4. **Texture stores** (`store_box`): RGBA8 straight from the RAM copy, which has the GPU's byte order, without the packed copy between.
+- On the Pi 4 card: a program runs the old and new loops of 3 and 4 over boxes, sizes and texel sizes at random, T and LT layouts, and
+  compares the bytes (`tests/pi3/tiling` is the start).
+
+**Step 6, ETC1 and the prepare tags (both chips).**
+- **ETC1 kept as it is given**, 8 bytes for 4x4 texels, instead of decoded into RGBA8. Pi 4: as the hardware's ETC2 RGB8, of which ETC1
+  is a part, by the path S3TC takes. Pi 3: its own ETC1 type, whose key and format are there (`key_vc4.c`) and were drawn under Linux
+  (`vc4_draw`); the block layout in the library is new.
+- **`OGLES2_CCT_PISTORM_PREPARE_TEXTURE` and `..._PREPARE_VERTEX_ARRAY`**, with ogles3's numbers (`OGLES2_CCT_PISTORM_MIN` + 10 and
+  + 11): a texture's or the current arrays' GPU copies made ahead, for programs that load behind a loading screen. `ogles2.doc` and the
+  header.
+
+**Step 7, extensions.** ogles3 lists 53 in an ES 2.0 context, this library 33.
+- Now, in this order: `OES_vertex_array_object`, `EXT_unpack_subimage`, `EXT_map_buffer_range`, `EXT_multi_draw_arrays`, `KHR_debug`
+  (ogles3's `vao.c`, `gles2_ext.c`, `debug_khr.c`). New functions go to the end of `gen/abi_order.txt`; a program linked with the new
+  SDK then refuses an older library (`structSize`, `client/ogles2_open.c`), as with every function added before.
+- Only when a program asks, since they need compiler or key work and tests on each chip: `OES_vertex_half_float`, `EXT_frag_depth`,
+  `EXT_shadow_samplers`, `EXT_texture_border_clamp`; on the Pi 4 alone `OES_texture_3D`, `EXT_instanced_arrays`,
+  `EXT_occlusion_query_boolean`, `EXT_texture_rg`.
+
+**Step 8, the whole check on the Pi 4 card.** Step 0's list again and `m10-1`; dEQP-GLES2 whole with the PC compiling (about 80
+minutes; expected: §10's known cases); m2-5's pictures the same byte for byte; the SDL packages (m6-3, m6-4, m7-7, m7-8); `m1_soak`;
+the speed table against beta 3, into this section.
+
+### 11.4 Step 9: the Pi 3 card, everything in one go
+
+The owner swaps the card (the Amiga reboots). `BRIDGE_PORT=6804`, the compile bridge and `p6_watch.sh` as in CONTRIBUTING.md.
+**Never `vsync_probe` or `vsync_watch` (packages `vsync-1`, `vsync-2`, `vsync-4`) on this card.** In this order, so that a fault shows
+early:
+
+1. **Beta 3 first**, for comparison (there are no such figures for the Pi 3 yet): `perf-1`, gears, Quake III, boingocean.
+2. **The new library, the basics:** `p5-1` (vc4core's own cases; owed since beta 3), m1-5, m1-9, m2-4, m2-5 (its pictures against
+   `ogles2-m2-5-20261107-095857`), m4-1, m5-1.
+3. **What is new:** `m10-1`; m6-10 with frames in parts; the debug build comparing the uniform streams; ETC1; the prepare tags; step 7's
+   tests; the cache with two compilers.
+4. **The rest of the packages:** m6-6, m6-8, m6-9 (`WAYS=0`), m7-2 to m7-6, m8-1, `upload` (owed).
+5. **Speed:** `perf-1`, gears and Quake III against 1, each new path switched off once by its probe letter.
+6. **dEQP-GLES2 whole** (about six hours): no failures but the 16 known ones (§10).
+7. **Owed on this card anyway** (§10 items 1 and 2): Quake III with `r_swapInterval 1` and with the colour destroyed against preserved;
+   `boing2026 TOUR` right after the regression packages in one session, then the archives' examples.
+
+A fault goes back to its item's commit. If its fix touches shared or Pi 4 code, the Pi 4 card goes in once more at the end for step 8's
+packages. So the plan needs one swap, or two. Then `from-ogles3` is merged into `ogles2pi3-beta`.
+
+**The risk of testing the Pi 3 last:** faults there come late and several at once. The commits by item, the compared loops and the probe
+letters are what keeps them apart. The parts most likely to need work then are step 5's 4x MSAA and uniform streams and step 6's ETC1,
+since the Pi 4 card can say nothing about them.
+
+### 11.5 Not coming over
+
+- **Here already:** the 16-bit uploads, the Pi 4's vsync on the HVS's counter, the colour undefined after a swap, two and three
+  buffers, the binner's tile state (issue 7), `auto` leaving out loading frames, 16-bit indices read in place, draws of more vertices than the
+  arrays hold.
+- **OpenGL ES 3.x only:** compute and geometry shaders, storage and uniform buffers, transform feedback, sized formats (`c4dd7a9`),
+  blits on the GPU, ASTC, advanced blending, texture buffers. The Pi 3's GPU has none of it, and this library stays at ES 2.0 (§1).
+
+### 11.6 Open, for the owner
+
+1. The branch: decided (2026-12-28), `from-ogles3` (§11.1).
+2. Step 7: all five extensions, or none until a program asks. Proposed: all five.
+3. The next beta's name. Proposed: 1.5-beta4, the library still 1.5, since 1.5 has not had its final release.
+4. `ogles2` 1.3.3, which has the same retire list of 128 (its `v3d_frame.h:58`) and probably the other Pi 4 faults of step 1 (not looked at):
+   decided (2026-12-28), nothing there now; this branch goes into it when it is done (P7).

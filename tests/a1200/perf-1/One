@@ -1,0 +1,16 @@
+; One - one benchmark with one library, for Run-Perf.
+;   Execute One <a|b> <program> <round> [MS=<ms>] [TEST=<name>]
+.key LIB/A,PROG/A,ROUND/A,MS/K,TEST/K
+.def MS 400
+.def TEST all
+.bra {
+.ket }
+FailAt 21
+Avail FLUSH >NIL:
+; The newer Emu68 keeps translations of the library that lay there before
+; (docs/PI3_PLAN.md 11.1): its JIT cache emptied after each change.
+If EXISTS C:EmuControl
+  EmuControl NOCACHE SILENT >NIL:
+  EmuControl CACHE SILENT >NIL:
+EndIf
+PERF1:bin/{LIB}/{PROG} >PERF1:results/{PROG}-{LIB}-{ROUND}.txt MS={MS} TEST={TEST} ROUNDS=2
