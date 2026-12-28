@@ -2701,6 +2701,14 @@ Small, in the same step: a cap on the log file (`LogMax`), the build's date and 
 | **Float uniforms written directly** | `778ab4f` | `glUniformMatrix4fv` 682 -> 527 ns | a call a word |
 | **A static buffer changed between draws** treated as a dynamic one for a while | `c90974b` | 53 -> 8.6 us a draw | its whole GPU copy dropped and made again; the element buffer's too |
 
+Done, each with its figures on the Pi 4 card (`drawbench`, ns a draw or call, before -> after):
+
+- **Index ranges, done (2026-12-28).** `draw_same` 8,665 -> 6,876, `draw_static_indexed` 7,017 -> 5,151, `draw_program_switched` 10,483 ->
+  8,428, `scene_draw` 9,517 -> 6,412, `fbo_scene_draw` 11,111 -> 7,996; the rest within the spread
+  (`ogles2-perf-1-20261228-145959`). The ranges are found by the buffer's own number (`uid`), the place, the count and the type
+  (`range_find`, `draw.c`); 57 KB a context, from its first draw from an element buffer on. Not used while the buffer is mapped. The
+  packages m10-1, m4-1, m5-1, m6-6 and m7-5 pass, m2-5's pictures are identical.
+
 The tag for contexts shared within one task (`OGLES3_CCT_PISTORM_SHARE_ONE_TASK`, about 0.5 us a call) is left out until a program
 needs it.
 

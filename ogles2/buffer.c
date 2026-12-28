@@ -20,6 +20,7 @@
  */
 #include <exec/memory.h>
 #include <proto/exec.h>
+#include <stddef.h>
 #include <string.h>
 #include "ogles2_internal.h"
 #include "backend.h"
@@ -61,8 +62,10 @@ struct OGLES2Buffer
     ULONG size;
     UBYTE *data;             /* shadow, AllocVec'd; NULL while size is 0 */
     ULONG serial;            /* bumped on every change of the data */
-    BOOL bound_once;         /* a buffer object exists once bound (GLES 2.0 2.9) */
+    ULONG uid;               /* the buffer's own: no other, deleted or not, has it */
+    ULONG whole_serial, *block_serial; /* the data's changes by block (ogles2_internal.h, OGLES2_BLOCK_SHIFT) */
     BOOL mapped;             /* OES_mapbuffer: glMapBufferOES handed out the shadow */
+    BOOL bound_once;         /* a buffer object exists once bound (GLES 2.0 2.9) */
     struct gpu_copy copy[OGLES2_BUFFER_COPIES];
 };
 
@@ -71,6 +74,57 @@ struct OGLES2BufState
     struct OGLES2Share *sh;               /* the buffers: sh->buf, sh->nbuf (share.c) */
     struct OGLES2Buffer *array, *element; /* GL_ARRAY_BUFFER, GL_ELEMENT_ARRAY_BUFFER */
 };
+
+_Static_assert(offsetof(struct OGLES2Buffer, name) == offsetof(struct OGLES2BufferHead, name) &&
+               offsetof(struct OGLES2Buffer, usage) == offsetof(struct OGLES2BufferHead, usage) &&
+               offsetof(struct OGLES2Buffer, size) == offsetof(struct OGLES2BufferHead, size) &&
+               offsetof(struct OGLES2Buffer, data) == offsetof(struct OGLES2BufferHead, data) &&
+               offsetof(struct OGLES2Buffer, serial) == offsetof(struct OGLES2BufferHead, serial) &&
+               offsetof(struct OGLES2Buffer, uid) == offsetof(struct OGLES2BufferHead, uid) &&
+               offsetof(struct OGLES2Buffer, whole_serial) == offsetof(struct OGLES2BufferHead, whole_serial) &&
+               offsetof(struct OGLES2Buffer, block_serial) == offsetof(struct OGLES2BufferHead, block_serial) &&
+               offsetof(struct OGLES2Buffer, mapped) == offsetof(struct OGLES2BufferHead, mapped),
+               "struct OGLES2Buffer starts with struct OGLES2BufferHead");
+
+/* All of b's data changed, or its storage: a new data serial. */
+static inline void changed_all(struct OGLES2Buffer *b)
+{
+    b->whole_serial = ++b->serial;
+}
+
+/* Bytes [off, off + len) changed (len > 0, within the buffer). */
+static inline void changed(struct OGLES2Buffer *b, ULONG off, ULONG len)
+{
+    ULONG k, n, s = ++b->serial, *at = b->block_serial;
+    if (!at) {
+        b->whole_serial = s;
+        return;
+    }
+    k = off >> OGLES2_BLOCK_SHIFT;
+    n = ((off + len - 1) >> OGLES2_BLOCK_SHIFT) - k;
+    at += k;
+    do
+        *at++ = s;
+    while (n--);
+}
+
+/* The blocks of a buffer indices are scanned in (draw.c, range_find). Zeros
+ * are no change after whole_serial. */
+void ogles2_buffer_blocks(struct OGLES2Buffer *b)
+{
+    if (b->block_serial || !b->size)
+        return;
+    b->block_serial = AllocVec((((b->size - 1) >> OGLES2_BLOCK_SHIFT) + 1) * sizeof(ULONG), MEMF_ANY | MEMF_CLEAR);
+    if (b->block_serial)
+        b->whole_serial = b->serial;
+}
+
+static void free_blocks(struct OGLES2Buffer *b)
+{
+    if (b->block_serial)
+        FreeVec(b->block_serial);
+    b->block_serial = 0;
+}
 
 static struct OGLES2BufState *bs_get(struct OGLES2Context *ctx)
 {
@@ -99,6 +153,7 @@ static void drop_copies(struct OGLES2Context *ctx, struct OGLES2Buffer *b)
 static void free_buffer(struct OGLES2Context *ctx, struct OGLES2Buffer *b)
 {
     drop_copies(ctx, b);
+    free_blocks(b);
     if (b->data)
         FreeVec(b->data);
     FreeVec(b);
@@ -151,6 +206,7 @@ static BOOL table_room(struct OGLES2BufState *bs, GLuint name)
 
 static struct OGLES2Buffer *create(struct OGLES2BufState *bs, GLuint name)
 {
+    static ULONG uids;
     struct OGLES2Buffer *b;
     GLuint slot = ogles2_name_slot(&bs->sh->far_buf, name, TRUE);
     if (slot == OGLES2_NO_SLOT || !table_room(bs, slot) ||
@@ -159,6 +215,9 @@ static struct OGLES2Buffer *create(struct OGLES2BufState *bs, GLuint name)
         return 0;
     }
     b->name = name;
+    Forbid(); /* other tasks' groups make buffers too */
+    b->uid = ++uids;
+    Permit();
     b->usage = GL_STATIC_DRAW;
     bs->sh->buf[slot] = b;
     return b;
@@ -316,7 +375,7 @@ static void buffer_data(struct OGLES2Context *ctx, GLenum target, GLsizeiptr siz
             memcpy(b->data, data, (ULONG)size);
         drop_copies(ctx, b);
         b->usage = usage;
-        b->serial++;
+        changed_all(b);
         return;
     }
     if (size && !(shadow = AllocVec((ULONG)size, MEMF_ANY | MEMF_CLEAR))) {
@@ -332,7 +391,8 @@ static void buffer_data(struct OGLES2Context *ctx, GLenum target, GLsizeiptr siz
     b->size = (ULONG)size;
     b->usage = usage;
     b->mapped = FALSE; /* new storage: an old mapping is gone */
-    b->serial++;
+    free_blocks(b);
+    changed_all(b);
 }
 
 /* Timed for probe P (frame.c). */
@@ -403,7 +463,7 @@ static void buffer_sub_data(struct OGLES2Context *ctx, GLenum target, GLintptr o
     if (!size || !data)
         return;
     memcpy(b->data + offset, data, (ULONG)size);
-    b->serial++;
+    changed(b, (ULONG)offset, (ULONG)size);
     patch_copies(ctx, b, (ULONG)offset, (ULONG)size);
 }
 
@@ -488,7 +548,7 @@ GLboolean ogles2_glUnmapBufferOES(struct OGLES2Context *ctx, GLenum target)
     b->mapped = FALSE;
     /* Anything may have changed: every copy starts afresh. */
     drop_copies(ctx, b);
-    b->serial++;
+    changed_all(b);
     return GL_TRUE;
 }
 

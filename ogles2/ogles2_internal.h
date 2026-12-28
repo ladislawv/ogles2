@@ -919,6 +919,28 @@ GLuint ogles2_buffer_name(const struct OGLES2Buffer *b);
 ULONG ogles2_buffer_size(const struct OGLES2Buffer *b);
 const void *ogles2_buffer_indices(struct OGLES2Context *ctx, ULONG offset, ULONG bytes, BOOL *bad);
 struct OGLES2Buffer *ogles2_buffer_element(struct OGLES2Context *ctx);
+/* An element buffer's data in blocks of 256 bytes, each with the data serial
+ * of its last change (whole_serial: of the last change of all of it): an
+ * index range scanned at serial s still holds while its blocks and the whole
+ * changed at s or before (draw.c, range_find), so a glBufferSubData elsewhere
+ * in the buffer costs no scan. Made at the first scan (ogles2_buffer_blocks);
+ * until then, and without memory for them (block_serial NULL), every change
+ * is one of the whole. */
+#define OGLES2_BLOCK_SHIFT 8
+/* The first members of buffer.c's struct OGLES2Buffer (it checks the
+ * layout), read inline by the draws: */
+struct OGLES2BufferHead
+{
+    GLuint name;
+    GLenum usage;
+    ULONG size;
+    UBYTE *data;
+    ULONG serial, uid;
+    ULONG whole_serial, *block_serial;
+    BOOL mapped;
+};
+void ogles2_buffer_blocks(struct OGLES2Buffer *b);
+#define OGLES2_BH(b) ((const struct OGLES2BufferHead *)(const void *)(b))
 ULONG ogles2_buffer_index_copy(struct OGLES2Context *ctx, struct OGLES2Buffer *b);
 const UBYTE *ogles2_buffer_stream(const struct OGLES2Buffer *b);
 const UBYTE *ogles2_buffer_shadow(const struct OGLES2Buffer *b);

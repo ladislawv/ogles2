@@ -18,9 +18,25 @@
 #include "draw_private.h"
 #include "v3d_types.h"
 
+/* The range of indices from an element buffer (uid) at ptr, count of them of
+ * type: lo to hi, true of the data at `serial` (range_find). Sets of ways,
+ * more than the meshes of a game's frame. 57 KB a context, from its first
+ * draw from an element buffer on (ogles3's 2ba5bb7). */
+struct index_range
+{
+    ULONG uid;
+    const void *ptr;
+    GLsizei count;
+    GLenum type;
+    ULONG serial, lo, hi;
+};
+#define IR_SETS 512
+#define IR_WAYS 4
 
 struct OGLES2Draw
 {
+    struct index_range *ir; /* IR_SETS x IR_WAYS; NULL: none yet */
+    ULONG ir_turn;          /* the way the next new range takes in a full set */
     v3d_mem builtin_code;          /* the built-in image's code, uploaded at first use */
     struct OGLES2Program quad;     /* clears drawn as rectangles (built-in image) */
     BOOL quad_ready;
@@ -182,6 +198,8 @@ void ogles2_draw_free(struct OGLES2Context *ctx)
         ogles2_program_builtin_free(&d->copy_prog);
     if (d->copy_image)
         ogles2_image_free(d->copy_image, ctx);
+    if (d->ir)
+        FreeVec(d->ir);
     FreeVec(d);
     ctx->draw = 0;
 }
@@ -519,6 +537,58 @@ void ogles2_glDrawArrays(struct OGLES2Context *ctx, GLenum mode, GLint first, GL
     ctx->sum_draw += (double)(ULONG)(ogles2_clock_us() - t0);
 }
 
+static inline ULONG ir_set(const void *ptr, GLsizei count)
+{
+    ULONG x = ((ULONG)ptr >> 1) + ((ULONG)count << 4);
+    x ^= x >> 9;
+    x ^= x >> 5;
+    return x & (IR_SETS - 1);
+}
+
+/* Whether bytes [off, off + len) of b are as they were at data serial s. */
+static inline BOOL unchanged_since(const struct OGLES2BufferHead *b, ULONG off, ULONG len, ULONG s)
+{
+    ULONG k = off >> OGLES2_BLOCK_SHIFT, n = ((off + len - 1) >> OGLES2_BLOCK_SHIFT) - k;
+    const ULONG *at = b->block_serial;
+    if ((LONG)(b->whole_serial - s) > 0)
+        return FALSE;
+    if (!at)
+        return TRUE;
+    at += k;
+    do
+        if ((LONG)(*at++ - s) > 0)
+            return FALSE;
+    while (n--);
+    return TRUE;
+}
+
+/* The kept range of `count` indices of buffer b at ptr, NULL without memory:
+ * its lo and hi hold when its serial is b's (never scanned, or the data
+ * there changed since: not b's, and the caller scans and writes it). Out of
+ * line: draw_elements keeps its registers. */
+static __attribute__((noinline)) struct index_range *range_find(struct OGLES2Draw *d, const struct OGLES2BufferHead *b,
+                                                               const void *ptr, GLsizei count, ULONG bytes, GLenum type)
+{
+    struct index_range *e, *set;
+    int k;
+    if (!d->ir && !(d->ir = AllocVec(IR_SETS * IR_WAYS * sizeof(*d->ir), MEMF_ANY | MEMF_CLEAR)))
+        return 0;
+    e = set = &d->ir[ir_set(ptr, count) * IR_WAYS];
+    for (k = IR_WAYS; k; k--, e++)
+        if (!((e->uid ^ b->uid) | ((ULONG)e->ptr ^ (ULONG)ptr) | (ULONG)(e->count ^ count) | (e->type ^ type))) {
+            if (e->serial != b->serial && unchanged_since(b, (ULONG)((const UBYTE *)ptr - b->data), bytes, e->serial))
+                e->serial = b->serial;
+            return e;
+        }
+    for (e = set, k = 0; k < IR_WAYS && e->uid; k++)
+        e++;
+    if (k == IR_WAYS)
+        e = &set[d->ir_turn++ & (IR_WAYS - 1)];
+    e->uid = 0; /* nothing's until the scan */
+    e->serial = b->serial - 1;
+    return e;
+}
+
 /* glDrawElements, and with a base vertex added to every index
  * (OES_draw_elements_base_vertex): the copied range moves by basevertex,
  * the rebased indices stay as they are. With `range` (glDrawRangeElements)
@@ -529,6 +599,7 @@ static void draw_elements(struct OGLES2Context *ctx, GLenum mode, GLsizei count,
 {
     struct OGLES2Program *p;
     struct OGLES2Elements el;
+    struct index_range *ir = 0;
     ULONG lo = ~0UL, hi = 0, k, t0 = ogles2_clock_us();
 
     if (!ogles2_context_valid(ctx))
@@ -560,9 +631,21 @@ static void draw_elements(struct OGLES2Context *ctx, GLenum mode, GLsizei count,
         el.buf = 0;
         el.offset = 0;
         if (in) {
-            el.buf = ogles2_buffer_element(ctx);
+            const struct OGLES2BufferHead *eb = OGLES2_BH(el.buf = ogles2_buffer_element(ctx));
+            struct OGLES2Draw *d;
             el.offset = (ULONG)indices;
             indices = in;
+            /* Indices drawn before and unchanged since: their range again,
+             * unscanned. Not while the buffer is mapped: the program may be
+             * writing them. */
+            if (!range && !eb->mapped && (d = draw_state(ctx)) != 0) {
+                ir = range_find(d, eb, in, count, (ULONG)count * index_size(type), type);
+                if (ir && ir->serial == eb->serial) {
+                    lo = ir->lo;
+                    hi = ir->hi;
+                    goto range_known;
+                }
+            }
         } else if (!indices)
             return;
     }
@@ -624,6 +707,19 @@ scan:
         lo = (ULONG)l;
         hi = (ULONG)h;
     }
+    if (ir) {
+        const struct OGLES2BufferHead *eb = OGLES2_BH(el.buf);
+        if (!eb->block_serial)
+            ogles2_buffer_blocks(el.buf);
+        ir->uid = eb->uid;
+        ir->serial = eb->serial;
+        ir->ptr = indices;
+        ir->count = count;
+        ir->type = type;
+        ir->lo = lo;
+        ir->hi = hi;
+    }
+range_known:
     if ((LONG)lo + basevertex < 0) {
         ogles2_log("%s: index %ld + base vertex %ld is negative; nothing drawn", (ULONG)fn, (LONG)lo,
                    (LONG)basevertex);
