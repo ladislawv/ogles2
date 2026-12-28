@@ -653,10 +653,11 @@ GLboolean ogles2_glIsFramebuffer(struct OGLES2Context *ctx, GLuint framebuffer)
 
 GLboolean ogles2_glIsRenderbuffer(struct OGLES2Context *ctx, GLuint renderbuffer)
 {
+    struct OGLES2FboState *fs;
     struct OGLES2Renderbuffer *rb;
-    if (!ogles2_context_valid(ctx) || !ctx->fbo)
+    if (!ogles2_context_valid(ctx) || !(fs = fs_get(ctx))) /* the share group's: another context may have made it */
         return GL_FALSE;
-    rb = rb_by_name(ctx->fbo, renderbuffer);
+    rb = rb_by_name(fs, renderbuffer);
     return rb && rb->bound_once ? GL_TRUE : GL_FALSE;
 }
 
