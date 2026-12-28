@@ -2940,6 +2940,37 @@ the speed table against beta 3, into this section.
   render: 30 to 40 % of the first two frames wrong without the fix, 7 pixels with it, on the last cache line, which other memory shares: not
   to be helped from here, and one frame. `m1_clear` leaves those end pixels out.
 - **The VC4 key check** (`tests/pi3/keys`) knows the emulations' keys, which it had counted as 12 failures since P3: 0 now.
+- **The packages** (the library with the first-frame fix, 560300b): m1-5 70, m5-1 269, m6-6 403, m6-8 129, m7-7 2 and m7-8 41 passed, none
+  failed; m2-5's 14 pictures identical; m6-3 and m6-4 (SDL2, SDL3) and `upload` ran without an error; `m1_soak` 10,000 frames, none
+  wrong, 0 bytes less. m1-10's `m1_draw` on a whole screen fails 16 checks when `OGLES2/Buffers` is 2 or 3, beta 3 the same: it reads the screen
+  before the flip that shows it. With 1 buffer 74 passed.
+- **Quake III** (whole demo "four", 640x480, one buffer), beta 3 and this library in turn, twice: 126.0 and 126.8 fps, 130.9 and 132.1; the
+  slowest frame 61 and 60 ms, 39 both times. **Gears** (gl4es, one buffer), two runs each in two sessions: no line differs by more than the runs
+  themselves do. Of 8,000 triangles as arrays 473 and 492 fps against 504 and 488.
+- **The speed table against beta 3** (`ogles2-perf-1-20261228-210454`, us, the best of three rounds):
+
+  | | beta 3 | now | | beta 3 | now |
+  |---|---|---|---|---|---|
+  | `draw_same` | 8.20 | 5.80 | `image_rgba8` (256x256) | 769 | 583 |
+  | `draw_static_indexed` | 7.14 | 4.81 | `sub61_rgba8` (61x61, odd place) | 161 | 31 |
+  | `draw_client_arrays` | 7.80 | 7.27 | `sub61_rgb565` | 124 | 28 |
+  | `draw_lit_matrix` | 11.5 | 8.66 | `mipmap_rgba8` | 1,301 | 459 |
+  | `scene_draw` | 9.71 | 6.28 | `image_rgba_half` | 25,029 | 8,186 |
+  | `scene_index_updates` | 48.5 | 8.49 | `image_etc1` | 4,157 | 52 |
+  | `fbo_draw_same` | 9.99 | 6.04 | `image_d24s8` | 2,694 | 715 |
+  | `glUniformMatrix4fv` | 0.64 | 0.45 | `640x480_read` | 10,560 | 3,591 |
+  | `draw_static_sub128` | 73,116 | 6.61 | `atlas512_mips_box16_draw` | 2,455 | 691 |
+  | first draw, 85,857 vertices | 4,317 | 1,931 | first draw, BC3 1024x1024 | 5,510 | 1,268 |
+  | the same, prepared | 4,110 | 82 | the same, prepared | 5,596 | 11 |
+
+  `frame_mix`, the jobs without a read-back and the plain state calls are as before. **Slower:** a link from the cache (next item); small BC
+  updates at odd places (`sub61_bc1` 3.9 -> 6.0 us, `sub61_bc3` 5.0 -> 8.2) since step 4's block moves, and `sub61_alpha` 35 -> 43 and
+  `sub61_luminance` 47 -> 55 us. Left so: 2 to 9 us a call, in code that makes the other formats' boxes 2 to 5 times faster. Beta 3's own
+  uploads were about twice as fast in this session as in the afternoon's (`image_rgba8` 1,310 us then): only figures of one session compare.
+- **A link from the cache took 1.7 ms instead of 1.0 since step 1, fixed:** each lookup locked the compiler's drawer and the one in it to make
+  them if missing, three times a link, also for programs with their binaries in `PROGDIR:shaders/`. Now a lookup only names them, and they are
+  made before a file is written (`ogles2_cache_make`): 1.06 ms, beta 3 in the same run 1.05. m7-9 31 (its cache begins empty), m7-6 36,
+  m4-1 193 and m1-5 70 passed, none failed.
 
 ### 11.4 Step 9: the Pi 3 card, everything in one go
 

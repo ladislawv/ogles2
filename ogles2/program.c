@@ -746,9 +746,15 @@ static int read_record(const char *path, ULONG compiler, char **log)
     return rc;
 }
 
+static BPTR open_record(const char *path)
+{
+    ogles2_cache_make(path);
+    return Open((STRPTR)path, MODE_NEWFILE);
+}
+
 static void write_fail_record(const char *path, ULONG compiler, const char *log)
 {
-    BPTR fh = Open((STRPTR)path, MODE_NEWFILE);
+    BPTR fh = open_record(path);
     char id[12];
     if (!fh)
         return;
@@ -763,7 +769,7 @@ static void write_fail_record(const char *path, ULONG compiler, const char *log)
 
 static void write_record(const char *path, const char *log)
 {
-    BPTR fh = Open((STRPTR)path, MODE_NEWFILE);
+    BPTR fh = open_record(path);
     if (!fh)
         return;
     FPuts(fh, (STRPTR)RECORD_TAG);

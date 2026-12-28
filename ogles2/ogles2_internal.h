@@ -929,6 +929,7 @@ BOOL ogles2_cache_assigned(void);   /* OGLES2Cache: exists */
 #define OGLES2_CACHE_DIR 32 /* room for ogles2_cache_dir's drawer */
 const char *ogles2_cache_dir(char *buf, char d); /* where compiled programs go, those from hex digit d on:
                                                   * OGLES2Cache:<compiler>/<d>/, or T: */
+void ogles2_cache_make(const char *path); /* the drawers of such a path, made before a file is written there */
 BOOL ogles2_compiler_installed(void);
 ULONG ogles2_compiler_id(void); /* the installed compiler's size and date, hashed; 0: none */
 BOOL ogles2_compile_program(const char *vs, const char *fs, const char *path, char *log,

@@ -63,8 +63,8 @@ static void make_dir(const char *path)
 }
 
 /* Where compiled programs go, those whose name begins with hex digit `d`:
- * OGLES2Cache:<compiler>/<d>/ if that assign exists (kept), its drawers made
- * when missing; else T: (until the next reboot). <compiler> is the compiler's
+ * OGLES2Cache:<compiler>/<d>/ if that assign exists (kept; the drawers may be
+ * missing: ogles2_cache_make); else T: (until the next reboot). <compiler> is the compiler's
  * id (ogles2_compiler_id, 8 hex digits): a file made by another compiler, whose
  * faults this one may have fixed, is in a drawer of its own and never read for
  * this one (since 2026-12-28; before, the cache had to be emptied by hand). 16
@@ -79,12 +79,8 @@ const char *ogles2_cache_dir(char *buf, char d)
         return "T:";
     if (!(id = ogles2_compiler_id()))
         return "OGLES2Cache:";
-    ogles2_format(buf, OGLES2_CACHE_DIR, "OGLES2Cache:%08lx", id);
-    make_dir(buf);
-    buf[20] = '/';
+    ogles2_format(buf, OGLES2_CACHE_DIR, "OGLES2Cache:%08lx/", id);
     buf[21] = d;
-    buf[22] = 0;
-    make_dir(buf);
     buf[22] = '/';
     buf[23] = 0;
     if (!told) {
@@ -92,6 +88,25 @@ const char *ogles2_cache_dir(char *buf, char d)
         ogles2_log("compiler: the cache is OGLES2Cache:%08lx/", id);
     }
     return buf;
+}
+
+/* Before a file `path` is written: its drawers made if they are ogles2_cache_dir's
+ * and missing. Not at each lookup: that took 0.7 ms a link (2026-12-28). */
+void ogles2_cache_make(const char *path)
+{
+    char dir[OGLES2_CACHE_DIR];
+    int i;
+    for (i = 0; i < 23; i++)
+        if (!path[i] || (i < 12 && path[i] != "OGLES2Cache:"[i]))
+            return;
+    if (path[20] != '/' || path[22] != '/')
+        return; /* the cache without drawers: no compiler */
+    memcpy(dir, path, 22);
+    dir[20] = 0;
+    make_dir(dir);
+    dir[20] = '/';
+    dir[22] = 0;
+    make_dir(dir);
 }
 
 /* The compiler (compiler_where's first): its size and build stamp, hashed
@@ -447,6 +462,8 @@ static BOOL request(ULONG op, const char *vs, const char *fs, const char *bindin
     if (log_size)
         log[0] = 0;
     cache_trim();
+    if (path)
+        ogles2_cache_make(path); /* the server writes it */
     if (!(reply = CreateMsgPort()))
         return FALSE;
     memset(&r, 0, sizeof(r));
