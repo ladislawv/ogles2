@@ -626,17 +626,21 @@ static inline void v3d_move_pixels_general(
 	}
 }
 
-/* ogles2: 32- and 16-bit texels stored into UIF a whole UIF block (2x2
- * utiles, 256 bytes: 8x8 texels of 4 bytes, 16x8 of 2) at a time: one
- * address computation a block, and each 16-byte utile row moved with two
- * movem (Emu68 charges per memory access; the general path computes an
- * address and calls memcpy per utile row). A block row is 32 bytes of the
- * source either way, its left half the left utile's row. 16-bit too
- * (2026-11-19, ogles3's 604f542 and a user's report: RGB565, RGB5_A1 and
- * RGBA4 uploads 3.7 times slower a texel than RGBA8's: their tiling in the
- * general path, and most of the time in the V3D backend's pack). Checked
- * once against the general path, both sizes (g_v3d_uif_fast: 0 not yet, 1
- * the same, 2 not, and not used). */
+/* ogles2: images of UIF blocks (2x2 utiles, 256 bytes: 8x8 texels of 4
+ * bytes, 16x8 of 2, 16x16 of 1, 8x4 of 8, 4x4 of 16), UIF with and without
+ * XOR and one or two columns of blocks, moved a block at a time: one
+ * address computation a block, and each utile row (16 bytes; 8 and 16 bytes
+ * a texel: 32; 1: 8) moved with movem or two longwords (Emu68 charges per
+ * memory access; the general path computes an address and calls memcpy per
+ * utile row, and per texel at the edges of a box that does not start and
+ * end with a utile). A block row is 32 bytes of the CPU's image (64; 16),
+ * its left half the left utile's row. ogles3: 16-bit too (2026-11-19, a
+ * user's report: RGB565, RGB5_A1 and RGBA4 uploads 3.7 times slower a texel
+ * than RGBA8's), 8 and 16 bytes (2026-12-22, a game port's: BC1 to BC3's
+ * blocks); and 2026-12-23 any box, not whole blocks only (an atlas's glyphs
+ * at odd places: 53 ns a texel against 7), 1 byte a texel, and loads
+ * (glReadPixels). Checked once against the general path, all sizes both
+ * ways (g_v3d_uif_fast: 0 not yet, 1 the same, 2 not, and not used). */
 int g_v3d_uif_fast;
 
 static inline void v3d_copy16(void* d, const void* s)
@@ -645,23 +649,202 @@ static inline void v3d_copy16(void* d, const void* s)
 		             : : "a"(s), "a"(d) : "d0", "d1", "d2", "d3", "memory");
 }
 
-/* cpp 4 or 2: a block 32 / cpp texels wide, 8 rows high */
-static void v3d_store_uif_blocks(void* gpu, void* cpu, v3d_u32 cpu_stride, v3d_u32 image_h,
-	                             const v3d_texture_box* box, v3d_bool do_xor, int cpp)
+/* A part of a utile row, 0 to 32 bytes; both sides at any address */
+static inline void v3d_copy_part(v3d_u8* d, const v3d_u8* s, v3d_u32 n)
 {
-	v3d_u32 bw = 32 / (v3d_u32)cpp;
-	for (v3d_u32 y = 0; y < (v3d_u32)box->height; y += 8)
+	if (n & 32)
 	{
-		for (v3d_u32 x = 0; x < (v3d_u32)box->width; x += bw)
+		v3d_copy16(d, s);
+		v3d_copy16(d + 16, s + 16);
+		return;
+	}
+	if (n & 16)
+	{
+		v3d_copy16(d, s);
+		d += 16;
+		s += 16;
+	}
+	if (n & 8)
+	{
+		((v3d_u32*)d)[0] = ((const v3d_u32*)s)[0];
+		((v3d_u32*)d)[1] = ((const v3d_u32*)s)[1];
+		d += 8;
+		s += 8;
+	}
+	if (n & 4)
+	{
+		*(v3d_u32*)d = *(const v3d_u32*)s;
+		d += 4;
+		s += 4;
+	}
+	if (n & 2)
+	{
+		*(v3d_u16*)d = *(const v3d_u16*)s;
+		d += 2;
+		s += 2;
+	}
+	if (n & 1)
+		*d = *s;
+}
+
+/* One whole block; load and wide (log2 of a utile row's bytes) constants of
+ * the caller's. */
+static inline void v3d_move_block(v3d_u8* mb, v3d_u8* cpu, v3d_u32 cpu_stride, int lrow, v3d_bool is_load)
+{
+	int r, rows = 64 >> lrow; /* of a utile */
+	int t;
+	for (t = 0; t < 2; t++, mb += 128) /* the top utiles, the bottom ones */
+	{
+		v3d_u8* g = mb;
+		for (r = 0; r < rows; r++, g += 1 << lrow, cpu += cpu_stride)
 		{
-			v3d_u8* mb = (v3d_u8*)gpu + v3d_get_uif_pixel_offset((v3d_u32)cpp, image_h, box->x + x, box->y + y,
-				                                                  do_xor);
-			const v3d_u8* src = (const v3d_u8*)cpu + y * cpu_stride + x * (v3d_u32)cpp;
-			for (int r = 0; r < 8; r++, src += cpu_stride)
+			if (lrow == 3)
 			{
-				v3d_u8* d = mb + (r >> 2) * 128 + (r & 3) * 16; /* top/bottom utiles, their row */
-				v3d_copy16(d, src);                              /* the left utile */
-				v3d_copy16(d + 64, src + 16);                    /* the right one */
+				v3d_u32* l = (v3d_u32*)g;
+				v3d_u32* c = (v3d_u32*)cpu;
+				if (is_load)
+				{
+					c[0] = l[0];
+					c[1] = l[1];
+					c[2] = l[16];
+					c[3] = l[17];
+				}
+				else
+				{
+					l[0] = c[0];
+					l[1] = c[1];
+					l[16] = c[2];
+					l[17] = c[3];
+				}
+			}
+			else if (is_load)
+			{
+				v3d_copy16(cpu, g);
+				if (lrow == 5)
+				{
+					v3d_copy16(cpu + 16, g + 16);
+					v3d_copy16(cpu + 32, g + 64);
+					v3d_copy16(cpu + 48, g + 80);
+				}
+				else
+				{
+					v3d_copy16(cpu + 16, g + 64);
+				}
+			}
+			else
+			{
+				v3d_copy16(g, cpu);
+				if (lrow == 5)
+				{
+					v3d_copy16(g + 16, cpu + 16);
+					v3d_copy16(g + 64, cpu + 32);
+					v3d_copy16(g + 80, cpu + 48);
+				}
+				else
+				{
+					v3d_copy16(g + 64, cpu + 16);
+				}
+			}
+		}
+	}
+}
+
+/* The box's part of a block, a utile at a time: bytes xa to xb of the block
+ * rows ra to rb, whose first is at cpu */
+static void v3d_move_part_block(v3d_u8* mb, v3d_u8* cpu, v3d_u32 cpu_stride, int lrow, v3d_u32 xa, v3d_u32 xb,
+	                            v3d_u32 ra, v3d_u32 rb, v3d_bool is_load)
+{
+	v3d_u32 half = 1UL << lrow, rows = 64UL >> lrow, u;
+	for (u = 0; u < 4; u++, mb += 64)
+	{
+		v3d_u32 ux = u & 1 ? half : 0, uy = u & 2 ? rows : 0;
+		v3d_u32 a = xa > ux ? xa : ux, b = xb < ux + half ? xb : ux + half;
+		v3d_u32 r = ra > uy ? ra : uy, e = rb < uy + rows ? rb : uy + rows;
+		v3d_u8* c;
+		v3d_u8* g;
+		if (a >= b || r >= e)
+			continue;
+		c = cpu + (r - ra) * cpu_stride + (a - xa);
+		g = mb + ((r - uy) << lrow) + (a - ux);
+		b -= a;
+		if (b == 32) /* half; two rows at most */
+			for (; r < e; r++, g += 32, c += cpu_stride)
+			{
+				v3d_copy16(is_load ? c : g, is_load ? g : c);
+				v3d_copy16(is_load ? c + 16 : g + 16, is_load ? g + 16 : c + 16);
+			}
+		else if (b == 16 && is_load)
+			for (; r < e; r++, g += 16 << (lrow == 5), c += cpu_stride)
+				v3d_copy16(c, g);
+		else if (b == 16)
+			for (; r < e; r++, g += 16 << (lrow == 5), c += cpu_stride)
+				v3d_copy16(g, c);
+		else if (is_load)
+			for (; r < e; r++, g += half, c += cpu_stride)
+				v3d_copy_part(c, g, b);
+		else
+			for (; r < e; r++, g += half, c += cpu_stride)
+				v3d_copy_part(g, c, b);
+	}
+}
+
+/* The box between a UIF or one- or two-column image and the CPU's rows */
+static void v3d_move_blocks(void* gpu, void* cpu, v3d_u32 cpu_stride, enum v3d_memory_format f, v3d_u32 image_h,
+	                        const v3d_texture_box* box, int cpp, v3d_bool is_load)
+{
+	/* log2: a texel's bytes, a utile row's, a block row's; a block's rows */
+	int lcpp = cpp == 1 ? 0 : cpp == 2 ? 1 : cpp == 4 ? 2 : cpp == 8 ? 3 : 4;
+	int lrow = cpp == 1 ? 3 : cpp <= 4 ? 4 : 5, lb = lrow + 1, lh = 7 - lrow;
+	v3d_u32 x0 = (v3d_u32)box->x << lcpp, x1 = (v3d_u32)(box->x + box->width) << lcpp; /* bytes */
+	v3d_u32 y0 = (v3d_u32)box->y, y1 = (v3d_u32)(box->y + box->height);
+	v3d_u32 bh = 1UL << lh, bw = 1UL << lb, group = 0, by, bx;
+	if (f == V3D_MEMORY_FORMAT_UIF_XOR || f == V3D_MEMORY_FORMAT_UIF_NO_XOR)
+		group = (((image_h + bh - 1) >> lh) - 1) * 4; /* blocks from one column of four to the next, less 4 */
+	for (by = y0 >> lh; by << lh < y1; by++)
+	{
+		v3d_u32 ra = by << lh, rb = ra + bh, a = ra < y0 ? y0 : ra, b = rb > y1 ? y1 : rb;
+		v3d_u8* row = (v3d_u8*)cpu + (a - y0) * cpu_stride;
+		for (bx = x0 >> lb; bx << lb < x1; bx++)
+		{
+			v3d_u32 xa = bx << lb, xb = xa + bw, id;
+			v3d_u8* mb;
+			v3d_u8* c;
+			if (f == V3D_MEMORY_FORMAT_UB_LINEAR_2_UIF_BLOCKS_WIDE)
+				id = by * 2 + bx;
+			else if (f == V3D_MEMORY_FORMAT_UB_LINEAR_1_UIF_BLOCK_WIDE)
+				id = by + bx;
+			else
+				id = (bx >> 2) * group + bx + (f == V3D_MEMORY_FORMAT_UIF_XOR && (bx & 4) ? by ^ 0x10 : by) * 4;
+			mb = (v3d_u8*)gpu + id * 256;
+			if (xa >= x0 && xb <= x1 && a == ra && b == rb)
+			{
+				c = row + (xa - x0);
+				if (lrow == 4)
+				{
+					if (is_load)
+						v3d_move_block(mb, c, cpu_stride, 4, TRUE);
+					else
+						v3d_move_block(mb, c, cpu_stride, 4, FALSE);
+				}
+				else if (lrow == 5)
+				{
+					if (is_load)
+						v3d_move_block(mb, c, cpu_stride, 5, TRUE);
+					else
+						v3d_move_block(mb, c, cpu_stride, 5, FALSE);
+				}
+				else
+				{
+					if (is_load)
+						v3d_move_block(mb, c, cpu_stride, 3, TRUE);
+					else
+						v3d_move_block(mb, c, cpu_stride, 3, FALSE);
+				}
+			}
+			else
+			{
+				v3d_u32 from = xa < x0 ? x0 : xa, to = xb > x1 ? x1 : xb;
+				v3d_move_part_block(mb, row + (from - x0), cpu_stride, lrow, from - xa, to - xa, a - ra, b - ra, is_load);
 			}
 		}
 	}
@@ -672,33 +855,66 @@ static inline void v3d_move_tiled_image(void* gpu, v3d_u32 gpu_stride, void* cpu
 	                                    int componentsPerPixel, v3d_u32 image_h,
 	                                    const v3d_texture_box* box, v3d_bool is_load);
 
-/* Both ways on a strip eight blocks wide (64 texels of 4 bytes, 128 of 2)
- * of a 256-row image, with and without XOR (block columns 4-7 have block
- * row bit 4 flipped: the 256 rows keep it inside the image), compared, for
- * both texel sizes. a and b: V3D_UIF_CHECK_BYTES each. */
+/* The block moves against the general path, both ways, for every texel size
+ * and layout: a whole strip of blocks and boxes at odd places, on a strip
+ * eight blocks wide of an image 32 blocks high (block columns 4 to 7 of a
+ * XOR image have block row bit 4 flipped: the 32 rows keep it inside the
+ * image). Stores: `a` through the general path and `b` through the blocks
+ * must be the same images; loads: from that image, the same rows. a and b:
+ * V3D_UIF_CHECK_BYTES each. */
 static v3d_u8 g_uif_test_cpu[64 * 16 * 4];
 
 void v3d_uif_fast_check(v3d_u8* a, v3d_u8* b)
 {
-	v3d_texture_box tb = {0};
-	int ok = 1, x;
-	tb.height = 16;
-	tb.depth = 1;
+	static const v3d_u8 boxes[4][4] = {{0, 0, 0, 0}, {3, 1, 5, 2}, {1, 5, 1, 1}, {6, 3, 12, 0}}; /* x, y, less at the ends */
+	static const enum v3d_memory_format fs[4] = {V3D_MEMORY_FORMAT_UIF_NO_XOR, V3D_MEMORY_FORMAT_UIF_XOR,
+	                                             V3D_MEMORY_FORMAT_UB_LINEAR_1_UIF_BLOCK_WIDE,
+	                                             V3D_MEMORY_FORMAT_UB_LINEAR_2_UIF_BLOCKS_WIDE};
+	int ok = 1, x, k, i;
 	for (x = 0; x < (int)sizeof(g_uif_test_cpu); x++)
 		g_uif_test_cpu[x] = (v3d_u8)(x * 7 + (x >> 8));
 	g_v3d_uif_fast = 2; /* the general path below, while testing */
-	for (x = 0; x < 4 && ok; x++)
+	for (x = 0; x < 20 && ok; x++)
 	{
-		enum v3d_memory_format f = (x & 1) ? V3D_MEMORY_FORMAT_UIF_XOR : V3D_MEMORY_FORMAT_UIF_NO_XOR;
-		int cpp = x < 2 ? 4 : 2;
-		tb.width = 256 / cpp; /* 256 bytes a row of g_uif_test_cpu */
-		for (int i = 0; i < V3D_UIF_CHECK_BYTES; i++)
-			a[i] = b[i] = 0;
-		v3d_move_tiled_image(a, 0, g_uif_test_cpu, 256, f, cpp, 256, &tb, FALSE);
-		v3d_store_uif_blocks(b, g_uif_test_cpu, 256, 256, &tb, (x & 1) != 0, cpp);
-		for (int i = 0; i < V3D_UIF_CHECK_BYTES; i++)
-			if (a[i] != b[i])
-				ok = 0;
+		enum v3d_memory_format f = fs[x & 3];
+		int cpp = 1 << (x >> 2);
+		int lrow = cpp == 1 ? 3 : cpp <= 4 ? 4 : 5;
+		int cols = (x & 3) == 2 ? 1 : (x & 3) == 3 ? 2 : 8;
+		int bw = (2 << lrow) / cpp, bh = 128 >> lrow; /* a block, in texels */
+		int n = cols == 8 ? V3D_UIF_CHECK_BYTES : 4096;
+		for (k = 0; k < 4 && ok; k++)
+		{
+			v3d_texture_box tb = {0};
+			v3d_u32 row;
+			tb.depth = 1;
+			tb.x = boxes[k][0] % bw;
+			tb.y = boxes[k][1];
+			tb.width = cols * bw - tb.x - boxes[k][2] % bw;
+			tb.height = 2 * bh - tb.y - boxes[k][3];
+			if (tb.width <= 0 || tb.height <= 0)
+				continue;
+			row = (v3d_u32)(tb.width * cpp + (k & 1)); /* odd addresses too */
+			for (i = 0; i < n / 4; i++)
+				((v3d_u32*)a)[i] = ((v3d_u32*)b)[i] = 0;
+			v3d_move_tiled_image(a, 0, g_uif_test_cpu, row, f, cpp, 32 * bh, &tb, FALSE);
+			v3d_move_blocks(b, g_uif_test_cpu, row, f, 32 * bh, &tb, cpp, FALSE);
+			for (i = 0; i < n / 4; i++)
+				if (((v3d_u32*)a)[i] != ((v3d_u32*)b)[i])
+					ok = 0;
+			/* and back out of a, over b, which holds something else */
+			for (i = 0; i < (int)sizeof(g_uif_test_cpu); i++)
+				b[i] = 0x55;
+			v3d_move_blocks(a, b, row, f, 32 * bh, &tb, cpp, TRUE);
+			for (i = 0; i < tb.height && ok; i++)
+			{
+				int j;
+				for (j = 0; j < tb.width * cpp; j++)
+					if (b[i * row + j] != g_uif_test_cpu[i * row + j])
+						ok = 0;
+				if ((k & 1) && b[i * row + j] != 0x55)
+					ok = 0; /* past the row's end */
+			}
+		}
 	}
 	g_v3d_uif_fast = ok ? 1 : 2;
 }
@@ -708,13 +924,12 @@ static inline void v3d_move_tiled_image(void* gpu, v3d_u32 gpu_stride, void* cpu
 	                                    int componentsPerPixel, v3d_u32 image_h,
 	                                    const v3d_texture_box* box, v3d_bool is_load)
 {
-	if (!is_load && (componentsPerPixel == 4 || componentsPerPixel == 2) &&
-	    (tiling_format == V3D_MEMORY_FORMAT_UIF_XOR || tiling_format == V3D_MEMORY_FORMAT_UIF_NO_XOR) &&
-	    !(box->x & (32 / componentsPerPixel - 1)) && !(box->width & (32 / componentsPerPixel - 1)) &&
-	    !(box->y & 7) && !(box->height & 7) && g_v3d_uif_fast == 1)
+	if (g_v3d_uif_fast == 1 &&
+	    (tiling_format == V3D_MEMORY_FORMAT_UIF_XOR || tiling_format == V3D_MEMORY_FORMAT_UIF_NO_XOR ||
+	     tiling_format == V3D_MEMORY_FORMAT_UB_LINEAR_1_UIF_BLOCK_WIDE ||
+	     tiling_format == V3D_MEMORY_FORMAT_UB_LINEAR_2_UIF_BLOCKS_WIDE))
 	{
-		v3d_store_uif_blocks(gpu, cpu, cpu_stride, image_h, box,
-			                 tiling_format == V3D_MEMORY_FORMAT_UIF_XOR, componentsPerPixel);
+		v3d_move_blocks(gpu, cpu, cpu_stride, tiling_format, image_h, box, componentsPerPixel, is_load);
 		return;
 	}
 	switch (tiling_format)
