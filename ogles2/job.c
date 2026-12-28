@@ -63,6 +63,7 @@
 #include "v3d_gpu_lock.h"
 
 #define GPU_LOCK_TIMEOUT_MS 5000
+#define JOB_RETIRED_MAX (64UL * 1024 * 1024) /* replaced blocks an open job may keep from being freed */
 
 /* The job generation (backend.h): changes whenever a backend starts a
  * control list afresh, so that a cache of addresses into one (draw.c's
@@ -80,13 +81,20 @@ void ogles2_job_begin(struct OGLES2Context *ctx)
     BOOL bad = FALSE;
 
     if (ctx->job_open) {
-        if (ctx->job_fb == ctx->draw_fb)
+        if (ctx->job_fb == ctx->draw_fb && ctx->job_retired < JOB_RETIRED_MAX)
             return;
         /* Drawing into another framebuffer: the open job is rendered first
          * (jobs v1). The default framebuffer's depth and stencil are kept
-         * for its next job, as at any mid-frame flush. */
+         * for its next job, as at any mid-frame flush. So is a job for which
+         * many blocks wait that the program has replaced since (a large
+         * buffer or texture given again before each draw): here, before the
+         * draw has put anything into it. */
+        if (ctx->job_fb == ctx->draw_fb && !ctx->retired_flushes++)
+            ogles2_log("job: %ld bytes of buffers and textures replaced since its first draw: the frame is "
+                       "rendered in parts (logged once)", ctx->job_retired);
         ogles2_job_flush(ctx, FALSE);
     }
+    ctx->job_retired = 0;
     if (ctx->draw_fb && !ogles2_fbo_target(ctx, ctx->draw_fb, FALSE, &tg))
         bad = TRUE; /* no memory for its tile pools: the job is dropped at the flush */
     ctx->job_own_pools = ctx->draw_fb && !bad && tg.ta_addr;

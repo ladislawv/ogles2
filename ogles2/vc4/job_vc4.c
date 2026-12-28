@@ -91,6 +91,7 @@ void ogles2_vc4_mem_free_after(struct OGLES2Context *user, struct v3d_mem *m)
     struct vc4_defer *d;
     if (!m->size)
         return;
+    user->job_retired += (ULONG)m->size;
     if (!c || !(d = AllocVec(sizeof(*d), MEMF_ANY))) {
         /* No list: the render left running finishes first, and the open
          * job (which may name the block) is dropped. */

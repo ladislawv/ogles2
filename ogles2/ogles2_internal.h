@@ -623,6 +623,8 @@ struct OGLES2Context
                                      * last job that used them */
     struct OGLES2BufState *buf;     /* buffer.c's, NULL until first used */
     BOOL debug_shader_log;          /* OGLES2_CCT_DEBUG_SHADER_LOG: link logs describe the variants */
+    ULONG job_retired;              /* bytes the open job keeps from being freed: replaced blocks it reads (job.c) */
+    ULONG retired_flushes;          /* jobs rendered early for them */
     ULONG chained_blocks;           /* binning-list blocks added (job.c); the first is logged */
     void *zs_save;                  /* job.c: memory for depth/stencil across a mid-frame flush */
     BOOL zs_saved;                  /* the next job of this frame loads depth/stencil from it */

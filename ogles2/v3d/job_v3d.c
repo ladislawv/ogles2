@@ -33,6 +33,7 @@ static void supertiles(V3DContext *v, ULONG w, ULONG h, ULONG sw, ULONG sh, ULON
  * frame's render has finished (v3d_frame_defer_free). */
 #define BRANCH_ROOM 8                         /* BRANCH: opcode + 32-bit address */
 #define CHAIN_BLOCK (1024UL * 1024)           /* the least for a further block */
+#define CHAIN_MAX (8UL * 1024 * 1024)         /* and the most, but for a claim that is larger */
 
 static void *grow_binning(v3d_static_buffer *buf, v3d_uintptr size)
 {
@@ -40,11 +41,13 @@ static void *grow_binning(v3d_static_buffer *buf, v3d_uintptr size)
     V3DContext *v = ctx->v3d;
     v3d_mem m;
     UBYTE *b;
-    /* Each block twice the last: few blocks even for huge frames (the
-     * frame's retire list holds V3D_RETIRE_MAX). */
+    /* Each block twice the last, up to CHAIN_MAX: doubling on would hold
+     * twice a huge frame's lists. */
     ULONG addr, len, want = (ULONG)buf->capacity * 2;
     if (want < CHAIN_BLOCK)
         want = CHAIN_BLOCK;
+    if (want > CHAIN_MAX)
+        want = CHAIN_MAX;
     if (want < (ULONG)size + BRANCH_ROOM + 256)
         want = (ULONG)size + BRANCH_ROOM + 256;
     if (ogles2_mem_alloc(&m, want) < 0)
@@ -64,7 +67,7 @@ static void *grow_binning(v3d_static_buffer *buf, v3d_uintptr size)
     if (ctx->chained_blocks++ < 8)
         ogles2_log("job: binning list block full at 0x%08lx + %ld: BRANCH to a new block at 0x%08lx (%ld bytes)",
                    (ULONG)buf->start, (LONG)buf->used, addr, (LONG)m.size);
-    v3d_frame_defer_free(&v->frame, &m); /* freed after this frame's render */
+    v3d_frame_defer_free(ogles2_device(), &v->frame, &m); /* freed after this frame's render */
     buf->start = (v3d_u8 *)m.hostptr;
     buf->used = 0;
     /* 256 bytes of slack for the control list reader's prefetch. */

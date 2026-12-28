@@ -195,7 +195,7 @@ static BOOL spill_area(struct OGLES2Context *ctx, const struct OGLES2Variant *co
     if (need <= d->spill_size)
         return TRUE;
     if (d->spill.hostptr) {
-        v3d_frame_defer_free(&ctx->v3d->frame, &d->spill);
+        v3d_frame_defer_free(ogles2_device(), &ctx->v3d->frame, &d->spill);
         memset(&d->spill, 0, sizeof(d->spill));
     }
     d->spill_size = 0;

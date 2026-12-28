@@ -117,10 +117,29 @@ v3d_u32 g_mglv3d_retire_leaks = 0;
  *
  * Process-global and never reset, like ogles2_job_gen and the texture
  * park list: the driver is single-context, and v3d_frame_end empties the list
- * at teardown. 32 entries: at most 8 spills per job plus a few state_buf
- * growths (each doubles the buffer, so they are rare). */
-/* ogles2: V3D_RETIRE_MAX, v3d_retire_entry and the list itself are in
- * V3DFrame now (v3d_frame.h); the s_ names below became frame-> fields. */
+ * at teardown. */
+/* ogles2: v3d_retire_entry and the list itself are in V3DFrame now
+ * (v3d_frame.h); the s_ names below became frame-> fields. */
+
+/* Room for one entry more: twice the list when it is full. 0: no memory. */
+static int retire_room(V3DDevice* device, V3DFrame* frame)
+{
+    struct ExecBase* const SysBase = device->sysbase;
+    v3d_retire_entry* e;
+    int n, i;
+    if (frame->retire_count < frame->retire_size)
+        return 1;
+    n = frame->retire_size ? 2 * frame->retire_size : V3D_RETIRE_FIRST;
+    if (!(e = AllocVec((ULONG)n * sizeof(*e), MEMF_ANY)))
+        return 0;
+    for (i = 0; i < frame->retire_count; i++)
+        e[i] = frame->retire[i];
+    if (frame->retire)
+        FreeVec(frame->retire);
+    frame->retire = e;
+    frame->retire_size = n;
+    return 1;
+}
 
 /* A new spill block: 4096-aligned like the tile_alloc pool it extends, and
  * cache-flushed ONCE, over the whole allocation before alignment moves
@@ -157,7 +176,8 @@ void v3d_frame_begin(V3DFrame* frame, v3d_u32 tilesX, v3d_u32 tilesY)
     frame->spill_count = 0;
     /* Called at context init and, after v3d_frame_end emptied the list, at
      * resize: the list is empty either way. */
-    frame->retire_count = 0;
+    frame->retire = 0;
+    frame->retire_count = frame->retire_size = 0;
     frame->build_seq = 1;
     frame->render_seq = 0;
     frame->job_spills = 0;
@@ -165,12 +185,16 @@ void v3d_frame_begin(V3DFrame* frame, v3d_u32 tilesX, v3d_u32 tilesY)
 
 void v3d_frame_end(V3DDevice* device, V3DFrame* frame)
 {
+    struct ExecBase* const SysBase = device->sysbase;
     int i;
     for (i = 0; i < frame->retire_count; i++)
     {
         v3d_mem_free(device, &frame->retire[i].mem);
     }
-    frame->retire_count = 0;
+    if (frame->retire)
+        FreeVec(frame->retire);
+    frame->retire = 0;
+    frame->retire_count = frame->retire_size = 0;
     for (i = 0; i < frame->spill_count; i++)
     {
         v3d_mem_free(device, &frame->spill_blocks[i]);
@@ -255,7 +279,7 @@ v3d_mem* v3d_frame_add_spill_block(V3DDevice* device, V3DFrame* frame)
 {
     v3d_retire_entry* e;
 
-    if (frame->job_spills >= V3D_MAX_SPILL_BLOCKS || frame->retire_count >= V3D_RETIRE_MAX)
+    if (frame->job_spills >= V3D_MAX_SPILL_BLOCKS || !retire_room(device, frame))
     {
         g_mglv3d_bin_spill_fails++;
         return 0;
@@ -279,12 +303,12 @@ v3d_mem* v3d_frame_add_spill_block(V3DDevice* device, V3DFrame* frame)
     return &e->mem;
 }
 
-void v3d_frame_defer_free(V3DFrame* frame, v3d_mem* mem)
+void v3d_frame_defer_free(V3DDevice* device, V3DFrame* frame, v3d_mem* mem)
 {
-    if (frame->retire_count >= V3D_RETIRE_MAX)
+    if (!retire_room(device, frame))
     {
         g_mglv3d_retire_leaks++;
-        E(("v3d_frame_defer_free: retire list full -- leaking a %lu-byte block rather than freeing it early\n",
+        E(("v3d_frame_defer_free: no memory for the retire list -- leaking a %lu-byte block rather than freeing it early\n",
            (ULONG)mem->size));
         return;
     }

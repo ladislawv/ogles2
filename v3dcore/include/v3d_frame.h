@@ -55,7 +55,9 @@
 /* ogles2: the retire list and job sequence numbers below were file statics
  * in v3d_frame.c (one list for the whole process); they are per frame, that
  * is per context, now, so two contexts cannot retire each other's blocks. */
-#define V3D_RETIRE_MAX 128 /* ogles2: was 32; the spill blocks and the binning list's chained blocks of one frame (plan 9 M4) */
+/* The list grows (since 2026-12-28; a fixed 128 before, and a block past them was lost): a program may
+ * replace a buffer before each of any number of draws of one frame. */
+#define V3D_RETIRE_FIRST 128 /* the entries it starts with */
 typedef struct {
     v3d_mem mem;
     v3d_u32 seq;
@@ -66,8 +68,8 @@ typedef struct V3DFrame {
     v3d_u32 tilesX, tilesY;
     v3d_mem spill_blocks[V3D_SPILL_POOL];
     int spill_count;
-    v3d_retire_entry retire[V3D_RETIRE_MAX];
-    int     retire_count;
+    v3d_retire_entry* retire;
+    int     retire_count, retire_size; /* entries used, entries there are */
     v3d_u32 build_seq;   /* job the blocks being added now belong to */
     v3d_u32 render_seq;  /* last job whose render was submitted */
     int     job_spills;  /* spills given to the current binning job */
@@ -168,10 +170,10 @@ v3d_mem* v3d_frame_add_spill_block(V3DDevice* device, V3DFrame* frame);
  * EARLIER draw call in the frame being built may already have baked an
  * address inside it into a CL packet, and the GPU does not read that packet
  * until the frame is submitted, so the block must stay valid until that
- * job's render has completed. If the retire list is full the block is
- * leaked (counted in g_mglv3d_retire_leaks), never freed early.
+ * job's render has completed. Without memory for the retire list to grow
+ * the block is leaked (counted in g_mglv3d_retire_leaks), never freed early.
  */
-void v3d_frame_defer_free(V3DFrame* frame, v3d_mem* mem);
+void v3d_frame_defer_free(V3DDevice* device, V3DFrame* frame, v3d_mem* mem);
 
 /* ogles2: parking the binner (ogles2 issue 7). The binner keeps the tile
  * state address of the last binning that had CT0QTS's enable set, and uses

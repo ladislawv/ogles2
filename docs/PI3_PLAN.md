@@ -2658,6 +2658,12 @@ Steps 1 and 2 bring the most. A beta could be made after any step from 1 on, but
 Small, in the same step: a cap on the log file (`LogMax`), the build's date and release in the log's first line (`b661060`),
 `OGLES2OpenVersion()` for programs that need a newer library, a command list's blocks capped at 8 MB (Pi 4).
 
+- **The leak, done (2026-12-28).** Not ogles3's way (a longer list, and the job rendered when it is nearly full): here a buffer's copy can
+  be replaced in the middle of a draw that has begun its job already (`ogles2_buffer_copy`), and rendering then would leave the draw writing
+  into a job that is gone. So the retire list grows as needed (`retire_room`), and a job that keeps 64 MB of replaced blocks is
+  rendered at the start of the next draw (`JOB_RETIRED_MAX`, `ogles2_job_begin`; both chips). m10-1 on the Pi 4 card: 62 checks passed,
+  0 bytes less after the 600 refills, which take 60 ms instead of 110 s.
+
 Two consequences of the cache change:
 - After each compiler update a program compiles once more: seconds on the Pi 3, about 30 s for the largest seen. The files
   directly in `OGLES2Cache:` are not read any more; the installer offers to delete them, and the ReadMe's advice to do so by hand goes.

@@ -515,18 +515,18 @@ BOOL ogles2_v3d_tex_holds(const struct OGLES2Texture *t, int k, int l)
 /* A texture changes while a job not rendered yet uses it (texture.c,
  * before_change): its GPU copy and records go with that job (freed when the
  * job's frame has rendered) and it gets a new one at its next use. FALSE:
- * not done (no copy, or the job's retire list nearly full). */
+ * not done (no copy). */
 BOOL ogles2_v3d_tex_rename(struct OGLES2Context *user, struct OGLES2Texture *t)
 {
     V3DContext *v = user->v3d;
-    if (!v || !t->gpu || v->frame.retire_count >= V3D_RETIRE_MAX - 8)
+    if (!v || !t->gpu)
         return FALSE;
     if (t->gpu->texture_mem.hostptr)
-        v3d_frame_defer_free(&v->frame, &t->gpu->texture_mem);
+        ogles2_v3d_mem_free_after(user, &t->gpu->texture_mem);
     FreeVec(t->gpu);
     t->gpu = 0;
     if (t->rec.hostptr) { /* the job's draws read their records there too */
-        v3d_frame_defer_free(&v->frame, &t->rec);
+        ogles2_v3d_mem_free_after(user, &t->rec);
         memset(&t->rec, 0, sizeof(t->rec));
     }
     t->st_own = FALSE;

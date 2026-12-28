@@ -74,7 +74,8 @@ void ogles2_v3d_target_layout(struct OGLES2Target *t, UBYTE depth_format, BOOL w
  * running): freed when that job's frame has rendered. */
 void ogles2_v3d_mem_free_after(struct OGLES2Context *user, struct v3d_mem *m)
 {
-    v3d_frame_defer_free(&user->v3d->frame, m);
+    user->job_retired += (ULONG)m->size;
+    v3d_frame_defer_free(ogles2_device(), &user->v3d->frame, m);
 }
 
 /* Tile pools for w x h: the context's, if it has as many tiles; else fb's. */

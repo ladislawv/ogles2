@@ -166,9 +166,9 @@ void ogles2_textures_free(struct OGLES2Context *ctx)
  * 7.7 hazard 3): that draw must still read the old contents. Renaming, as
  * Mesa does: the GPU copy goes to the job (freed when the frame has
  * rendered, v3d_frame_defer_free), and the texture gets a new one, rebuilt
- * from the RAM copies at its next upload or draw. Only when the job's
- * retire list is nearly full is the job rendered first instead, which
- * costs a wait and the frame's depth and stencil (plan 7.2). */
+ * from the RAM copies at its next upload or draw. Only when the backend
+ * cannot is the job rendered first instead. (A job that holds much memory
+ * this way is rendered at the next draw: ogles2_job_begin.) */
 static void before_change_ex(struct OGLES2Context *ctx, struct OGLES2TexState *ts, struct OGLES2Texture *t,
                              BOOL expand)
 {
@@ -198,8 +198,7 @@ static void before_change_ex(struct OGLES2Context *ctx, struct OGLES2TexState *t
         }
         return;
     }
-    ogles2_log("texture %ld changed after a draw used it: the frame is rendered first "
-               "(too many renamed blocks in this frame)", (ULONG)t->name);
+    ogles2_log("texture %ld changed after a draw used it: the frame is rendered first", (ULONG)t->name);
     ogles2_job_flush(user, FALSE);
     ogles2_job_finish(user);
 }
