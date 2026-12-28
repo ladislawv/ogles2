@@ -2765,6 +2765,14 @@ Done, each with its figures on the Pi 4 card:
   - m1-5's `m1_clear` failed once in four runs, and showed a weak place of the test: it reads a full screen's pixels, which the GPU writes past
     the CPU's cache and nobody invalidates there (only the display reads them). With fewer clears the cache keeps old lines longer. The test
     invalidates them now.
+- **A large static buffer's arrays together, done (2026-12-28).** All enabled arrays that read a static buffer of more than 128 KB get their GPU
+  copies in one go, strip by strip of 128 KB (`convert_copies`, `buffer.c`; both backends). First draw of a mesh (`meshfirst`, us):
+  42,774 vertices 1,690 -> 1,065, 85,857 vertices 3,060 -> 1,870; with 16-bit arrays 1,470 -> 940 and 2,700 -> 1,600; 4,000 vertices as
+  before. One case is slower, in every run: "plain 16000" 450 -> 527. Not the strips' doing: converted array after array in the
+  new order it takes 521, and "prep 16000", the same work in this library, takes 455 as before; probably where the copies lie in
+  memory (not proven). Strips of 256 KB: no difference. New check `TEST=mesh` in `m10-1`: five layouts over 128 KB, every vertex a pixel, buffers new,
+  changed across a strip's end, patched and given anew; a library with one vertex a strip left out fails 12 of its checks. m10-1, m2-4, m4-1,
+  m5-1, m6-6 and m7-5 pass, m2-5's pictures are identical.
 
 **Step 4, textures on the Pi 4.** `v3dcore/hw/v3d_hw.c` and `v3d_texture.c` of `32282d7` and `c90974b`, with the calls in
 `texture.c` and `v3d/texture_v3d.c`. The files differ little from ogles3's (315 and 170 changed lines, nearly all of them these

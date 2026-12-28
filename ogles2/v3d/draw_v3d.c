@@ -409,7 +409,7 @@ static BOOL copy_array(struct OGLES2Context *ctx, const struct OGLES2Array *a, G
         src += (ULONG)a->pointer;
     else if (a->buffer) {
         ULONG vertices, base = ogles2_buffer_copy(ctx, a->buffer, (ULONG)a->pointer, n, a->type,
-                                                  out->normalized, a->stride, (ULONG)(n * es),
+                                                  a->stride, (ULONG)(n * es),
                                                   &out->stride, &vertices, ogles2_convert_elems);
         /* The draw checked the range against the buffer (arrays_ok). */
         if (!base || (ULONG)first + (ULONG)count > vertices)

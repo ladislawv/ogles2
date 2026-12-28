@@ -6,7 +6,7 @@
  * as it was. On a hidden 128x128 bitmap; nothing to watch. Each part prints
  * what differs. The parts are ogles3's m8_draw (index ranges, in place,
  * reuse) and m8_updates (vbo, tex) as OpenGL ES 2.0.
- *   usage: m10_change [TEST=ranges|place|reuse|vbo|tex|refill] [SEED=n] [FRAMES=n]
+ *   usage: m10_change [TEST=ranges|place|reuse|vbo|tex|mesh|refill] [SEED=n] [FRAMES=n]
  *   ranges  a mesh drawn again after a change of its indices: in place, in
  *           part, elsewhere in the buffer, between two draws of a frame,
  *           through a mapping, given again at the same size and another
@@ -21,6 +21,10 @@
  *   tex     textures of ten formats, with and without levels, changed at
  *           random (sub-images, images, clears by the GPU, glGenerateMipmap)
  *           between draws that show one texel each, and read back
+ *   mesh    static buffers larger than the strips the library makes their GPU
+ *           copies in (buffer.c, convert_copies), in layouts of every kind,
+ *           drawn, changed across a strip's end and at the end, given anew:
+ *           each vertex a pixel, each array's values its colours, all compared
  *   refill  a static buffer given again before each of 600 draws of one
  *           frame: every draw right, and no memory lost (until 1.5 the Pi 4's
  *           library lost a block a draw from the 129th on)
@@ -1024,6 +1028,214 @@ static void test_tex(int frames)
     glDeleteProgram(p);
 }
 
+/* ---- mesh: every value of a large static buffer's arrays, as colours */
+#define MESH_N 11003 /* a prime: no layout ends on a strip's end; a pixel each */
+struct mesh_arr { int n; GLenum type; GLboolean norm; int stride, off, elems; }; /* off + elems * MESH_N */
+static const struct { const char *name; int bytes; struct mesh_arr a[4]; } mesh_lay[] = {
+    {"36 bytes: 3 floats, 3, 2, 4 colour bytes", 36, {{3, GL_FLOAT, 0, 36, 0, 0}, {3, GL_FLOAT, 0, 36, 12, 0},
+        {2, GL_FLOAT, 0, 36, 24, 0}, {4, GL_UNSIGNED_BYTE, 1, 36, 32, 0}}},
+    {"22 bytes: 3 shorts, 3 normalized, 2, 4 bytes", 22, {{3, GL_SHORT, 0, 22, 0, 0}, {3, GL_UNSIGNED_SHORT, 1, 22, 6, 0},
+        {2, GL_SHORT, 0, 22, 12, 0}, {4, GL_BYTE, 0, 22, 16, 0}}},
+    {"52 bytes, the arrays in another order", 52, {{3, GL_FLOAT, 0, 52, 40, 0}, {3, GL_FIXED, 0, 52, 0, 0},
+        {2, GL_UNSIGNED_SHORT, 1, 52, 12, 0}, {4, GL_FLOAT, 0, 52, 20, 0}}},
+    {"one array after the other", 36, {{3, GL_FLOAT, 0, 0, 0, 0}, {3, GL_FLOAT, 0, 0, 0, 12},
+        {2, GL_FIXED, 0, 0, 0, 24}, {4, GL_UNSIGNED_BYTE, 1, 0, 0, 32}}},
+    {"27 bytes, at odd places", 27, {{3, GL_FLOAT, 0, 27, 1, 0}, {3, GL_UNSIGNED_BYTE, 0, 27, 13, 0},
+        {2, GL_FIXED, 0, 27, 16, 0}, {1, GL_UNSIGNED_BYTE, 1, 27, 25, 0}}}};
+static const char *mesh_vs =
+    "attribute vec4 pos; attribute vec4 a0; attribute vec4 a1; attribute vec4 a2; attribute vec4 a3;\n"
+    "uniform vec4 pick; varying vec4 v;\n"
+    "void main() { v = a0 * pick.x + a1 * pick.y + a2 * pick.z + a3 * pick.w; gl_PointSize = 1.0;\n"
+    "gl_Position = vec4(pos.xy, 0.0, 1.0); }\n";
+static GLint mesh_at[4], mesh_pick;
+static GLfloat mesh_pos[MESH_N][2];
+
+static int mesh_es(const struct mesh_arr *a)
+{
+    return a->type == GL_FLOAT || a->type == GL_FIXED ? 4 : a->type == GL_BYTE || a->type == GL_UNSIGNED_BYTE ? 1 : 2;
+}
+
+/* Element i of an array in d */
+static GLubyte *mesh_elem(const struct mesh_arr *a, GLubyte *d, ULONG i)
+{
+    return d + a->off + a->elems * MESH_N + i * (ULONG)(a->stride ? a->stride : a->n * mesh_es(a));
+}
+
+/* n vertices of values that are colours: 0 to 255 (127) in every type */
+static void mesh_fill(int lay, GLubyte *d, ULONG first, ULONG n)
+{
+    ULONG i;
+    int k, j;
+    for (i = first; i < first + n; i++)
+        for (k = 0; k < 4; k++) {
+            const struct mesh_arr *a = &mesh_lay[lay].a[k];
+            GLubyte *e = mesh_elem(a, d, i);
+            for (j = 0; j < a->n; j++, e += mesh_es(a)) {
+                ULONG c = rnd(a->type == GL_BYTE ? 128 : 256), x = c << 16;
+                GLfloat f = (GLfloat)c;
+                UWORD h = (UWORD)(a->norm ? c * 257 : c);
+                if (mesh_es(a) == 1)
+                    *e = (GLubyte)c;
+                else if (mesh_es(a) == 2)
+                    memcpy(e, &h, 2);
+                else
+                    memcpy(e, a->type == GL_FLOAT ? (void *)&f : (void *)&x, 4);
+            }
+        }
+}
+
+/* The colour component j of an element comes out as */
+static int mesh_value(const struct mesh_arr *a, const GLubyte *e, int j)
+{
+    GLfloat f;
+    UWORD h;
+    e += j * mesh_es(a);
+    if (mesh_es(a) == 1)
+        return *e;
+    if (mesh_es(a) == 2) {
+        memcpy(&h, e, 2);
+        return a->norm ? h / 257 : h;
+    }
+    if (a->type == GL_FIXED)
+        return e[1];
+    memcpy(&f, e, 4);
+    return (int)f;
+}
+
+static void mesh_arrays(int lay, ULONG first)
+{
+    int k;
+    for (k = 0; k < 4; k++) {
+        const struct mesh_arr *a = &mesh_lay[lay].a[k];
+        glVertexAttribPointer((GLuint)mesh_at[k], a->n, a->type, a->norm, a->stride,
+                              (const void *)mesh_elem(a, 0, first));
+    }
+}
+
+/* Array k of n vertices drawn, each a pixel: read back into px */
+static void mesh_draw(int k, GLboolean norm, ULONG n)
+{
+    GLfloat u[4] = {0, 0, 0, 0};
+    u[k] = norm ? 1.0f : 1.0f / 255.0f;
+    glUniform4fv(mesh_pick, 1, u);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDrawArrays(GL_POINTS, 0, (GLsizei)n);
+    glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, px);
+}
+
+/* The vertices from `first` of the arrays on, n of them, against d */
+static int mesh_right(int lay, GLubyte *d, ULONG first, ULONG n, const char *what)
+{
+    ULONG i, bad = 0;
+    int k, j;
+    for (k = 0; k < 4; k++) {
+        const struct mesh_arr *a = &mesh_lay[lay].a[k];
+        mesh_draw(k, a->norm, n);
+        for (i = 0; i < n; i++)
+            for (j = 0; j < 3 || (j < 4 && a->n == 4); j++) {
+                int w = j < a->n ? mesh_value(a, mesh_elem(a, d, first + i), j) : 0;
+                if (px[i * 4 + j] != w && bad++ < 3)
+                    printf("     %s, %s: vertex %lu array %d.%d: %d, not %d\n", mesh_lay[lay].name, what,
+                           (unsigned long)i, k, j, px[i * 4 + j], w);
+            }
+    }
+    return !bad;
+}
+
+static void test_mesh(void)
+{
+    const ULONG strip = 128UL << 10;
+    GLubyte *d = malloc(52UL * MESH_N + 64);
+    GLuint p = link2(mesh_vs, col_fs), b;
+    char msg[120];
+    int lay, ok, k, i, j;
+    if (!p || !d) {
+        check(0, "mesh: links, memory");
+        free(d);
+        return;
+    }
+    glUseProgram(p);
+    mesh_pick = glGetUniformLocation(p, "pick");
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    for (i = 0; i < MESH_N; i++) {
+        mesh_pos[i][0] = ((GLfloat)(i % W) + 0.5f) / (W / 2) - 1.0f;
+        mesh_pos[i][1] = ((GLfloat)(i / W) + 0.5f) / (H / 2) - 1.0f;
+    }
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, mesh_pos);
+    glEnableVertexAttribArray(0);
+    for (k = 0; k < 4; k++) {
+        char name[3] = {'a', (char)('0' + k), 0};
+        mesh_at[k] = glGetAttribLocation(p, name);
+        glEnableVertexAttribArray((GLuint)mesh_at[k]);
+    }
+    for (lay = 0; lay < (int)(sizeof(mesh_lay) / sizeof(mesh_lay[0])); lay++) {
+        ULONG bytes = (ULONG)mesh_lay[lay].bytes, size = bytes * MESH_N + 5, v; /* 5 bytes that are no vertex */
+        memset(d, 0x11, size);
+        mesh_fill(lay, d, 0, MESH_N);
+        glGenBuffers(1, &b);
+        glBindBuffer(GL_ARRAY_BUFFER, b);
+        mesh_arrays(lay, 0);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)size, d, GL_STATIC_DRAW);
+        ok = mesh_right(lay, d, 0, MESH_N, "new");
+        /* changed around the first strip's end, all of it given */
+        mesh_fill(lay, d, strip / bytes - 40, 200);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)size, d);
+        ok = ok && mesh_right(lay, d, 0, MESH_N, "changed");
+        /* a few bytes there given alone, and the last ones */
+        glFinish(); /* no job reads the copies: patched in place */
+        v = strip / bytes - 3;
+        if (mesh_lay[lay].a[0].stride) {
+            mesh_fill(lay, d, v, 9);
+            mesh_fill(lay, d, MESH_N - 1, 1);
+        } else
+            for (i = 0; i < 9 * (int)bytes; i += 4) /* the second array's floats lie there */
+                *(GLfloat *)(void *)(d + v * bytes + i) = (GLfloat)rnd(256);
+        glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)(v * bytes), (GLsizeiptr)(9 * bytes), d + v * bytes);
+        glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)(size - 5 - bytes), (GLsizeiptr)(bytes + 5), d + size - 5 - bytes);
+        ok = ok && mesh_right(lay, d, 0, MESH_N, "changed in place");
+        /* given anew, the arrays from a later vertex on */
+        mesh_fill(lay, d, 0, MESH_N);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)size, d, GL_STATIC_DRAW);
+        mesh_arrays(lay, 1234);
+        ok = ok && mesh_right(lay, d, 1234, MESH_N - 1234, "from a later vertex on");
+        sprintf(msg, "mesh: %s", mesh_lay[lay].name);
+        check(ok && glGetError() == GL_NO_ERROR, msg);
+        glDeleteBuffers(1, &b);
+    }
+    /* More layouts than a buffer keeps copies for (8): the last array's place moves */
+    mesh_fill(0, d, 0, MESH_N);
+    glGenBuffers(1, &b);
+    glBindBuffer(GL_ARRAY_BUFFER, b);
+    mesh_arrays(0, 0);
+    glBufferData(GL_ARRAY_BUFFER, 36L * MESH_N, d, GL_STATIC_DRAW);
+    for (ok = 1, k = 0; k < 14 && ok; k++) {
+        int c = k * 5 % 33;
+        glVertexAttribPointer((GLuint)mesh_at[3], 4, GL_UNSIGNED_BYTE, GL_TRUE, 36, (const void *)(ULONG)c);
+        mesh_draw(3, 1, MESH_N);
+        for (i = 0; i < MESH_N && ok; i++)
+            for (j = 0; j < 4 && ok; j++)
+                if (px[i * 4 + j] != d[i * 36 + c + j]) {
+                    printf("     layout %d: vertex %d component %d: %d, not %d\n", k, i, j, px[i * 4 + j],
+                           d[i * 36 + c + j]);
+                    ok = 0;
+                }
+        mesh_draw(1, 0, MESH_N);
+        for (i = 0; i < MESH_N && ok; i++)
+            if (px[i * 4 + 2] != mesh_value(&mesh_lay[0].a[1], d + i * 36 + 12, 2)) {
+                printf("     layout %d: vertex %d of the second array\n", k, i);
+                ok = 0;
+            }
+    }
+    check(ok && glGetError() == GL_NO_ERROR, "mesh: more layouts than copies kept");
+    glDeleteBuffers(1, &b);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glDisableVertexAttribArray(0);
+    for (k = 0; k < 4; k++)
+        glDisableVertexAttribArray((GLuint)mesh_at[k]);
+    glDeleteProgram(p);
+    free(d);
+}
+
 /* ---- refill: a block a draw, all in one frame */
 #define REFILLS 600
 static void test_refill(struct BitMap *bm)
@@ -1133,6 +1345,8 @@ int main(int argc, char **argv)
         test_vbo(frames ? frames : 60);
     if (!only || !strcmp(only, "tex"))
         test_tex(frames ? frames : 60);
+    if (!only || !strcmp(only, "mesh"))
+        test_mesh();
     aglDestroyContext(ctx);
     ctx = 0;
     if (!only || !strcmp(only, "refill"))

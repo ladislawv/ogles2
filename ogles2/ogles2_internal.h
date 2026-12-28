@@ -961,8 +961,7 @@ ULONG ogles2_buffer_index_copy(struct OGLES2Context *ctx, struct OGLES2Buffer *b
 const UBYTE *ogles2_buffer_stream(const struct OGLES2Buffer *b);
 const UBYTE *ogles2_buffer_shadow(const struct OGLES2Buffer *b);
 ULONG ogles2_buffer_copy(struct OGLES2Context *ctx, struct OGLES2Buffer *b, ULONG offset, GLint size,
-                         GLenum type, GLboolean normalized, GLsizei stride, ULONG elem_bytes,
-                         ULONG *dst_stride, ULONG *vertices,
+                         GLenum type, GLsizei stride, ULONG elem_bytes, ULONG *dst_stride, ULONG *vertices,
                          void (*convert)(UBYTE *dst, ULONG dst_stride, const UBYTE *src,
                                          ULONG src_stride, ULONG count, GLint size, GLenum type));
 /* glClear's quad path (draw.c): for clears the tile buffer cannot do. */

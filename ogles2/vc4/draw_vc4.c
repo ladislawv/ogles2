@@ -299,7 +299,7 @@ static BOOL copy_array(struct OGLES2Context *ctx, struct vc4_ctx *c, const struc
     if (a->buffer && (src = ogles2_buffer_stream(a->buffer)) != 0) {
         src += (ULONG)a->pointer;
     } else if (a->buffer) {
-        ULONG vertices, base = ogles2_buffer_copy(ctx, a->buffer, (ULONG)a->pointer, n, a->type, a->normalized,
+        ULONG vertices, base = ogles2_buffer_copy(ctx, a->buffer, (ULONG)a->pointer, n, a->type,
                                                   a->stride, (ULONG)(n * es), &o->stride, &vertices, convert);
         if (!base || (ULONG)first + (ULONG)count > vertices || o->stride > 255)
             return FALSE;
