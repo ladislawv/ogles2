@@ -2715,6 +2715,9 @@ Done, each with its figures on the Pi 4 card (`drawbench`, ns a draw or call, be
   `fbo_scene_draw` 7,611 -> 6,417 (`ogles2-perf-1-20261228-151453`); less than ogles3's 3 us, whose check does more. One count of all
   changes to attachments, renderbuffers' storage and attached textures' images (`fb_gen`, `fbo.c`): a draw checks an object again only when
   it moved. m5-1 (changes between draws included), m10-1, m6-10, m6-6 and m6-8 pass.
+- **Float uniforms, done (2026-12-28).** `glUniformMatrix4fv` 655 -> 489 ns, `glUniform4f` 327 -> 301, `glUniform4fv` of 96 vectors 10,993 ->
+  7,655, `draw_skin_96vec4` (a draw after such a call) 17,219 -> 14,055 (`ogles2-perf-1-20261228-151941` and `-152056`). Integers and
+  booleans take the old way. m4-1, m10-1, m6-6, m6-8 and m7-5 pass, m2-5's pictures are identical.
 
 The tag for contexts shared within one task (`OGLES3_CCT_PISTORM_SHARE_ONE_TASK`, about 0.5 us a call) is left out until a program
 needs it.

@@ -1787,6 +1787,32 @@ static void set_uniform(struct OGLES2Context *ctx, GLint location, GLsizei count
             p->sampler_unit[location + i] = (UBYTE)iv[i];
         return;
     }
+    /* Floats into a float uniform (glUniform*f, glUniformMatrix*fv; the
+     * checks above: kind is K_FLOAT too): their bits as they are, each
+     * place's constant buffers fetched once and its version moved once.
+     * ogles2_cbuf_set word by word, the address multiplied out and the kind
+     * tested for each, was most of glUniformMatrix4fv (tests/perf/drawbench). */
+    if (ukind == K_FLOAT) {
+        for (pl = 0; pl < u->nplaces; pl++) {
+            const struct OGLES2Place *place = &u->places[pl];
+            int st = place->stage;
+            ULONG *cb = p->cbuf[st], *cl = p->cbuf_le[st], lim = p->image->cbuf_words[st];
+            const ULONG *src = (const ULONG *)(const void *)fv;
+            for (i = 0, e = first; i < count; i++, e++) {
+                ULONG at = place->offset + (ULONG)e * place->elem_stride;
+                for (c = 0; c < cols; c++, at += place->vec_stride)
+                    for (k = 0; k < comps; k++) {
+                        ULONG w = *src++;
+                        if (at + k < lim) {
+                            cb[at + k] = w;
+                            cl[at + k] = (w >> 24) | ((w >> 8) & 0xff00UL) | ((w << 8) & 0xff0000UL) | (w << 24);
+                        }
+                    }
+            }
+            p->cbuf_ver[st]++; /* the backends' kept uniform streams are made again */
+        }
+        return;
+    }
     for (pl = 0; pl < u->nplaces; pl++) {
         const struct OGLES2Place *place = &u->places[pl];
         for (i = 0, e = first; i < count; i++, e++)
@@ -1798,10 +1824,8 @@ static void set_uniform(struct OGLES2Context *ctx, GLint location, GLsizei count
                     if (ukind == K_BOOL) {
                         BOOL b = kind == K_FLOAT ? fv[src] != 0.0f : iv[src] != 0;
                         w = place->int_as_float ? (b ? fbits(1.0f) : 0) : (b ? ~0UL : 0);
-                    } else if (ukind == K_INT) {
+                    } else { /* K_INT */
                         w = place->int_as_float ? fbits((GLfloat)iv[src]) : (ULONG)iv[src];
-                    } else {
-                        w = fbits(fv[src]);
                     }
                     if (at < p->image->cbuf_words[place->stage])
                         ogles2_cbuf_set(p, place->stage, at, w);
