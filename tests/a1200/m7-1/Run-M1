@@ -15,10 +15,14 @@
 ;     (tools/amictl/deqp_watch.py): each case's start and end in
 ;     RAM:deqp-progress.txt, the library's log in RAM:ogles2.log, both read
 ;     while it runs and copied into results/ after.
+;   Again and again:              Execute Run-M1 LIST=... REPEAT=50 IMAGES=1
+;     (for a failure that comes and goes: the program started anew each round,
+;     only the rounds with a failure kept, results/<NAME>-r<round>.qpa and .txt)
 ; Nothing is installed. Output goes to results/: <NAME>.txt (what dEQP
 ; prints, with the totals at the end) and <NAME>.qpa (its full log); NAME
 ; is LIST's, else "deqp".
-.key CASES/K,LIST/K,NAME/K,MSAA/K,IMAGES/K,TEST/K,PROGRESS/K,RAMCACHE/K
+.key CASES/K,LIST/K,NAME/K,MSAA/K,IMAGES/K,TEST/K,PROGRESS/K,RAMCACHE/K,REPEAT/K
+.def REPEAT 0
 .def RAMCACHE 0
 .def CASES dEQP-GLES2.info.*
 .def LIST ""
@@ -102,6 +106,27 @@ Echo dEQP-GLES2: $DEQPSEL
 Echo "  A 256x256 window on the Workbench screen, a test after another; each"
 Echo "  test's shaders are compiled on the Amiga the first time (a pause; kept"
 Echo "  in cache/). Ctrl-C stops it after the current test."
+If {REPEAT} GT 0 VAL
+  Set DEQPN 1
+  Lab again
+  M7R1:bin/deqp-gles2 $DEQPSEL --deqp-archive-dir=M7R1:bin --deqp-log-filename=RAM:deqp-round.qpa --deqp-log-images=$DEQPIMG --deqp-log-shader-sources=disable --deqp-surface-width=256 --deqp-surface-height=256 --deqp-gl-config-name=$DEQPCFG >RAM:deqp-round.txt
+  Search RAM:deqp-round.txt "Fail (" >NIL:
+  If NOT WARN
+    Copy RAM:deqp-round.qpa M7R1:results/$DEQPNAME-r$DEQPN.qpa QUIET
+    Copy RAM:deqp-round.txt M7R1:results/$DEQPNAME-r$DEQPN.txt QUIET
+    Echo "round $DEQPN: a failure" >>M7R1:results/00-progress.txt
+  EndIf
+  Eval $DEQPN + 1 TO ENV:DEQPN >NIL:
+  Set DEQPN `GetEnv DEQPN`
+  If NOT $DEQPN GT {REPEAT} VAL
+    Skip again BACK
+  EndIf
+  Copy RAM:deqp-round.txt M7R1:results/$DEQPNAME.txt QUIET
+  Delete RAM:deqp-round.txt RAM:deqp-round.qpa ENV:DEQPN QUIET >NIL:
+  UnSet DEQPN
+  Echo "$DEQPNAME: {REPEAT} rounds done" >>M7R1:results/00-progress.txt
+  Skip done
+EndIf
 M7R1:bin/deqp-gles2 $DEQPSEL --deqp-archive-dir=M7R1:bin --deqp-log-filename=M7R1:results/$DEQPNAME.qpa --deqp-log-images=$DEQPIMG --deqp-log-shader-sources=disable --deqp-surface-width=256 --deqp-surface-height=256 --deqp-gl-config-name=$DEQPCFG >M7R1:results/$DEQPNAME.txt
 Echo "$DEQPNAME done" >>M7R1:results/00-progress.txt
 If {PROGRESS} EQ 1 VAL

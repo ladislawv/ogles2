@@ -1313,8 +1313,8 @@ last (PD11). It takes in items 1 to 3 below: item 3's archives on the Pi 4 card 
    open and write down its PC. 1.5-beta3's release notes name it as a known problem.
 2. **Owed on the Pi 3 card:** the upload package, `p5-1`, Quake III with `r_swapInterval 1` and with the colour destroyed against
    preserved. Optional: the whole dEQP list with beta 3's compiler (about six hours; only `uniform_api` was run).
-3. **Owed for 1.5-beta3:** its archives on the Pi 4 card (the library is beta 2's code, the compiler's Pi 4 output unchanged); the
-   SDK and SDL archives have run on neither.
+3. **Owed for 1.5-beta3:** the SDK and SDL archives have run on neither card. Its user and demos archives passed on the Pi 4 card
+   (2026-12-28, §11 step 8).
 4. **The station's `LIBS:`** has an own `ogles2.library` 1.5 of 2026-12-10 (370,940 bytes, called "1.5-beta2"), without issue 7's fix,
    its source not here, and a compiler of 2026-12-02. Installing beta 3 there needs the owner's permission. Until then it wins over a
    package's library of the same version: test with a library built as 1.99 (CONTRIBUTING.md, "Traps").
@@ -2557,7 +2557,7 @@ were written on, read that section's "Another machine" first.
    - **Owed on the Pi 3 card still:** the upload package, `p5-1`, Quake III with `r_swapInterval 1` and
      destroyed against preserved.
 
-## 11. Plan: ogles3 1.1's work in this library (2026-12-28; steps 1 to 7 written, step 8 under way)
+## 11. Plan: ogles3 1.1's work in this library (2026-12-28; steps 1 to 8 done, the Pi 3 card next)
 
 ogles3 grew from this library's Pi 4 code. Its release 1.1 (December 2026) has fixes and speed work, made since November, in code
 that is still the same here. This section says what comes over, in which order, and how each part is checked. Only code was
@@ -2971,6 +2971,20 @@ the speed table against beta 3, into this section.
   them if missing, three times a link, also for programs with their binaries in `PROGDIR:shaders/`. Now a lookup only names them, and they are
   made before a file is written (`ogles2_cache_make`): 1.06 ms, beta 3 in the same run 1.05. m7-9 31 (its cache begins empty), m7-6 36,
   m4-1 193 and m1-5 70 passed, none failed.
+- **dEQP-GLES2 whole** with that library (`601d4e3`; `p6-deqp-20261228-2113.txt` up to `fragment_ops-p05`, then this PC was reset, and
+  `-2153.txt`): **17,131 of 17,181 passed, 26 failed**, 18 not supported, 6 warnings, the same count as on 2026-12-10. 25 failures are the known
+  ones (`texture` 24, `shaders-texture_functions` 1); `multisample` in 4x MSAA 16 of 16.
+- **The 26th, not explained: `texture.format.rgb888_2d_pot`** (largest difference 219; `ogles2-m7-1-20261228-225215`), most likely the old
+  intermittent fault of `a8_cube_pot` (2026-11-07) and `la88_cube_pot` (2026-12-10; `DEVELOPMENT_PLAN.md` §13), which ogles3 has too. The first
+  time with a 2D texture, so not a matter of cube faces. Its pictures were not kept. The 36 `texture.format` cases then ran 150 times, the
+  program started anew each time (5,400 cases): no failure (`-230525`). `Run-M1` has `REPEAT=<rounds>` for that now, which keeps
+  only the rounds with a failure. **Next time:** the whole `texture` part in rounds with `IMAGES=1`, since the cases alone do not show it.
+- **The other packages** with that library: m2-4 152, m5-1 269, m6-6 403, m6-8 129, m6-10 259, m7-2 127, m7-3 113, m7-4 137, m7-5 170, m8-1 12, m9-1
+  3, m10-1 124, m10-2 6, m11-1 96 passed, none failed; m2-5's 14 pictures identical.
+- **Beta 3's archives** (`beta_run.sh`, owed since the release), user and demos: every example linked its shipped binaries, nothing compiled, all
+  GPU memory returned (`beta-20261228-232501`, `-232717`). `LIBS:ogles2.library` and `LIBS:v3dglslc` were renamed for the run and put back: with
+  them there the installed library runs instead of the archive's (`-232013` and `-232232` did, and do not count).
+- **Step 8 is done** (2026-12-28).
 
 ### 11.4 Step 9: the Pi 3 card, everything in one go
 
