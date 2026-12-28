@@ -125,6 +125,8 @@ void ogles2_job_begin(struct OGLES2Context *ctx)
     ReleaseSemaphore(&OGLES2LibBase->lock);
     if (ctx->share && ctx->share->nacting)
         ogles2_buffers_quiet(ctx);
+    if (ctx->share && ctx->share->nspared)
+        ogles2_textures_quiet(ctx);
     ctx->job_clear_color = FALSE;
     ctx->job_clear_zs = FALSE;
 }

@@ -114,9 +114,11 @@ struct OGLES2TexState *ogles2_texture_ts(struct OGLES2Context *ctx)
 }
 
 
+static void spares_drop(struct OGLES2Texture *t);
 static void free_levels(struct OGLES2Texture *t)
 {
     int k, l;
+    spares_drop(t); /* also without one: off its share's list */
     for (k = 0; k < 6; k++) {
         for (l = 0; l < MAX_LEVELS; l++) {
             if (t->f[k].shadow[l])
@@ -163,6 +165,156 @@ void ogles2_textures_free(struct OGLES2Context *ctx)
     ctx->tex = 0;
 }
 
+/* ---- earlier GPU copies kept (texture_private.h, struct tex_spare;
+ * ogles3's c90974b) ---- */
+#define SPARES_MAX       6
+#define SPARES_BYTES     (4UL << 20)  /* more than two of them only within this */
+#define SPARES_ONE_BYTES (16UL << 20)
+#define SPARES_JOBS      8            /* renamed again within so many jobs: worth keeping copies */
+#define SPARES_IDLE      32           /* not renamed for so many: dropped (ogles2_textures_quiet) */
+
+/* GPU copy `gpu` with its records `rec` freed, with job `serial` if that has
+ * not rendered yet. The backend frees a texture's own: it is t's meanwhile. */
+static void copy_free(struct OGLES2Texture *t, struct OGLES2Share *sh, V3DTexture *gpu, UBYTE *rec, ULONG serial)
+{
+    V3DTexture *g = t->gpu;
+    UBYTE *r = t->rec;
+    BOOL own = t->st_own;
+    struct OGLES2Context *user = sh && sh->first ? ogles2_job_user(sh->first, serial) : 0;
+    t->gpu = gpu;
+    t->rec = rec;
+    if (!user || !user->v3d || !ogles2_backend->tex_rename(user, t))
+        ogles2_backend->tex_free(t);
+    t->gpu = g;
+    t->rec = r;
+    t->st_own = own;
+}
+
+/* All of them go; the texture leaves its share's list. */
+static void spares_drop(struct OGLES2Texture *t)
+{
+    struct OGLES2Share *sh = t->spare_share;
+    struct tex_spare *p;
+    int k;
+    while ((p = t->spares)) {
+        t->spares = p->next;
+        copy_free(t, sh, p->gpu, p->rec, p->serial);
+        FreeVec(p);
+    }
+    t->nspares = 0;
+    for (k = 0; sh && k < sh->nspared; k++)
+        if (sh->spared[k] == t)
+            sh->spared[k--] = sh->spared[--sh->nspared];
+    t->spare_share = 0;
+}
+
+/* A job begins (job.c): textures not renamed for a while give their earlier
+ * copies back. */
+void ogles2_textures_quiet(struct OGLES2Context *ctx)
+{
+    struct OGLES2Share *sh = ctx->share;
+    int k;
+    for (k = sh->nspared - 1; k >= 0; k--)
+        if (ctx->job_serial - sh->spared[k]->renamed_job > SPARES_IDLE)
+            spares_drop(sh->spared[k]);
+}
+
+/* A box of level l changed in the texture's copy: the earlier ones are
+ * behind by it. */
+static void spares_behind(struct OGLES2Texture *t, int l, int x, int y, int w, int h)
+{
+    struct tex_spare *p;
+    for (p = t->spares; p; p = p->next) {
+        UWORD *b = p->box[l];
+        if (!(p->behind & (1UL << l))) {
+            p->behind |= 1UL << l;
+            b[0] = (UWORD)x;
+            b[1] = (UWORD)y;
+            b[2] = (UWORD)(x + w);
+            b[3] = (UWORD)(y + h);
+            continue;
+        }
+        if (x < b[0]) b[0] = (UWORD)x;
+        if (y < b[1]) b[1] = (UWORD)y;
+        if (x + w > b[2]) b[2] = (UWORD)(x + w);
+        if (y + h > b[3]) b[3] = (UWORD)(y + h);
+    }
+}
+
+/* The texture's GPU copy, which a job not rendered yet uses, exchanged for
+ * an earlier one whose job is done, brought up to date from the RAM copies
+ * (current: change_begins). The old one is kept if this happens often; with
+ * none to take back the texture then has no copy (made whole by the
+ * caller). FALSE: neither, nothing done. */
+static BOOL spare_taken(struct OGLES2Context *ctx, struct OGLES2Texture *t)
+{
+    const struct OGLES2Face *f = &t->f[0];
+    struct OGLES2Share *sh = ctx->share;
+    struct tex_spare *p, **at, *best = 0, **bat = 0;
+    V3DTexture *old = t->gpu;
+    UBYTE *oldrec = t->rec;
+    ULONG area, least = ~0UL, bytes = (ULONG)f->w[0] * f->h[0] * (level_class(f, 0) == CLASS_FLOAT ? 16 : 4);
+    int l;
+    BOOL keep;
+    for (at = &t->spares; (p = *at); at = &p->next) {
+        if (ogles2_job_user(ctx, p->serial))
+            continue;
+        for (l = 0, area = 0; l < MAX_LEVELS; l++)
+            if (p->behind & (1UL << l))
+                area += (ULONG)(p->box[l][2] - p->box[l][0]) * (ULONG)(p->box[l][3] - p->box[l][1]);
+        if (area < least) {
+            least = area;
+            best = p;
+            bat = at;
+        }
+    }
+    l = t->nspares - (best != 0);
+    keep = t->renamed_job && ctx->job_serial - t->renamed_job <= SPARES_JOBS && bytes <= SPARES_ONE_BYTES &&
+           (t->spare_share || sh->nspared < (int)(sizeof(sh->spared) / sizeof(sh->spared[0]))) &&
+           (l < 2 || (l < SPARES_MAX && bytes * (ULONG)(l + 1) <= SPARES_BYTES));
+    t->renamed_job = ctx->job_serial;
+    if (keep) {
+        if (!(p = AllocVec(sizeof(*p), MEMF_ANY)))
+            return FALSE;
+        p->gpu = old;
+        p->rec = oldrec;
+        p->serial = t->used_serial;
+        p->behind = 0;
+    } else if (!best) {
+        return FALSE;
+    }
+    t->gpu = 0;
+    t->rec = 0;
+    if (best) {
+        *bat = best->next;
+        t->nspares--;
+        t->gpu = best->gpu;
+        t->rec = best->rec;
+        for (l = 0; l < ogles2_backend->tex_levels(t); l++) {
+            const UWORD *b = best->box[l];
+            ULONG cb;
+            if (!(best->behind & (1UL << l)) || !consistent(f, l))
+                continue;
+            cb = copy_bytes(level_class(f, l));
+            ogles2_backend->tex_store(t, 0, l, f->shadow[l] + ((ULONG)b[1] * f->w[l] + b[0]) * cb, (ULONG)f->w[l] * cb,
+                                      b[0], b[1], b[2] - b[0], b[3] - b[1]);
+        }
+        FreeVec(best);
+    }
+    if (keep) {
+        p->next = t->spares;
+        t->spares = p;
+        t->nspares++;
+        if (!t->spare_share) {
+            t->spare_share = sh;
+            sh->spared[sh->nspared++] = t;
+        }
+    } else {
+        copy_free(t, sh, old, oldrec, t->used_serial);
+    }
+    return TRUE;
+}
+
 /* A texture is about to change while a draw of the open job uses it (plan
  * 7.7 hazard 3): that draw must still read the old contents. Renaming, as
  * Mesa does: the GPU copy goes to the job (freed when the frame has
@@ -170,8 +322,7 @@ void ogles2_textures_free(struct OGLES2Context *ctx)
  * from the RAM copies at its next upload or draw. Only when the backend
  * cannot is the job rendered first instead. (A job that holds much memory
  * this way is rendered at the next draw: ogles2_job_begin.) */
-static void before_change_ex(struct OGLES2Context *ctx, struct OGLES2TexState *ts, struct OGLES2Texture *t,
-                             BOOL expand)
+static struct OGLES2Context *change_begins(struct OGLES2Context *ctx, struct OGLES2Texture *t, BOOL expand)
 {
     struct OGLES2Context *m, *user;
     /* Its records are made again at the next draw: a new level can change
@@ -192,15 +343,31 @@ static void before_change_ex(struct OGLES2Context *ctx, struct OGLES2TexState *t
      * still running (M6 overlap), of any member: the old copy goes with
      * that job (share.c: serials are unique across contexts). */
     if (!t->used_serial || !(user = ogles2_job_user(ctx, t->used_serial)) || !user->v3d)
+        return 0;
+    return user;
+}
+
+static void renamed(struct OGLES2Context *ctx, struct OGLES2TexState *ts, struct OGLES2Texture *t)
+{
+    t->used_serial = 0;
+    ctx->n_renames++;
+    if (!ts->warned_flush) {
+        ts->warned_flush = TRUE;
+        ogles2_log("texture %ld changed after a draw used it in the same frame: renamed "
+                   "(logged once)", (ULONG)t->name);
+    }
+}
+
+static void before_change_ex(struct OGLES2Context *ctx, struct OGLES2TexState *ts, struct OGLES2Texture *t,
+                             BOOL expand)
+{
+    struct OGLES2Context *user;
+    if (t->spares)
+        spares_drop(t); /* what changes is not said */
+    if (!(user = change_begins(ctx, t, expand)))
         return;
     if (ogles2_backend->tex_rename(user, t)) {
-        t->used_serial = 0;
-        ctx->n_renames++;
-        if (!ts->warned_flush) {
-            ts->warned_flush = TRUE;
-            ogles2_log("texture %ld changed after a draw used it in the same frame: renamed "
-                       "(logged once)", (ULONG)t->name);
-        }
+        renamed(ctx, ts, t);
         return;
     }
     ogles2_log("texture %ld changed after a draw used it: the frame is rendered first", (ULONG)t->name);
@@ -213,6 +380,25 @@ static void before_change_ex(struct OGLES2Context *ctx, struct OGLES2TexState *t
 static void before_change(struct OGLES2Context *ctx, struct OGLES2TexState *ts, struct OGLES2Texture *t)
 {
     before_change_ex(ctx, ts, t, TRUE);
+}
+
+/* Before a box of level l is written into the RAM copy and the GPU's
+ * (glTexSubImage2D), nothing read: a copy in use is exchanged for one of the
+ * texture's earlier ones where it can be. The caller tells the others of the
+ * box (spares_behind). */
+static void before_box(struct OGLES2Context *ctx, struct OGLES2TexState *ts, struct OGLES2Texture *t, int l)
+{
+    if (!t->gpu || !ctx->share || faces(t) != 1 || l >= ogles2_backend->tex_levels(t) || !consistent(&t->f[0], l) ||
+        (level_class(&t->f[0], l) != CLASS_RGBA8 && level_class(&t->f[0], l) != CLASS_FLOAT)) {
+        before_change_ex(ctx, ts, t, FALSE);
+        return;
+    }
+    if (!change_begins(ctx, t, FALSE))
+        return;
+    if (spare_taken(ctx, t))
+        renamed(ctx, ts, t);
+    else
+        before_change_ex(ctx, ts, t, FALSE);
 }
 
 /* ---- names and binding ---- */
@@ -1221,6 +1407,8 @@ BOOL ogles2_texture_wide(struct OGLES2Context *ctx, int unit, int kind)
 
 void ogles2_texture_rendered(struct OGLES2Texture *t, int k, int l)
 {
+    if (t->spares)
+        spares_drop(t); /* they do not get what the GPU draws */
     raw16_drop(&t->f[k], l); /* the GPU's copy holds the level now: read back whole (sync) */
     t->f[k].rendered |= 1UL << l;
     t->f[k].blank &= ~(1UL << l);
@@ -1611,7 +1799,7 @@ static void tex_sub_image(struct OGLES2Context *ctx, GLenum target, GLint level,
     }
     if (!width || !height || !pixels)
         return;
-    before_change_ex(ctx, ts, t, FALSE); /* a box written, the rest not read */
+    before_box(ctx, ts, t, level); /* the rest not read */
     cb = copy_bytes(level_class(f, level));
     /* Into the RAM copy where the box goes (no copy of its own: ogles3's
      * 604f542), and the GPU's copy from there, the level's row its stride;
@@ -1628,6 +1816,8 @@ static void tex_sub_image(struct OGLES2Context *ctx, GLenum target, GLint level,
         raw16_pack_box(f, level, xoffset, yoffset, width, height);
     }
     f->blank &= ~(1UL << level);
+    if (t->spares)
+        spares_behind(t, level, xoffset, yoffset, width, height);
     if (t->gpu && level < ogles2_backend->tex_levels(t) && consistent(f, level))
         ogles2_backend->tex_store(t, k, level, sub, (ULONG)f->w[level] * cb, xoffset, yoffset, width, height);
     else if (!t->gpu && ctx->v3d && !upload_all(t)) /* renamed: a new copy, whole */

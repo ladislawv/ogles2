@@ -85,6 +85,8 @@ struct OGLES2Share
     struct SignalSemaphore lock;      /* every call into a member, while there are two or more */
     struct OGLES2Buffer *acting[16];  /* buffer.c: static buffers that act as dynamic ones now */
     UBYTE nacting;
+    struct OGLES2Texture *spared[16]; /* texture.c: textures that keep earlier GPU copies */
+    UBYTE nspared;
 };
 
 /* A GL context. Opaque to clients (struct OGLES2Context in the headers). */
@@ -956,6 +958,7 @@ void ogles2_buffer_blocks(struct OGLES2Buffer *b);
 /* job.c, a job begun: static buffers that act as dynamic ones and were not
  * changed for a while are static again (buffer.c, busy_change). */
 void ogles2_buffers_quiet(struct OGLES2Context *ctx);
+void ogles2_textures_quiet(struct OGLES2Context *ctx);
 #define OGLES2_BH(b) ((const struct OGLES2BufferHead *)(const void *)(b))
 ULONG ogles2_buffer_index_copy(struct OGLES2Context *ctx, struct OGLES2Buffer *b);
 const UBYTE *ogles2_buffer_stream(const struct OGLES2Buffer *b);

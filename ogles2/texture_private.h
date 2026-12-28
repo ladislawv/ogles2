@@ -33,6 +33,20 @@ struct OGLES2Face
     ULONG stale;                    /* levels whose RAM copy is behind raw16[] */
 };
 
+/* A GPU copy a rename took from the texture, kept for a later one (a
+ * texture changed again and again while jobs use it: a lightmap or glyph
+ * atlas): once its job has rendered, only the boxes changed since are stored
+ * into it again, not the whole texture into a new one (texture.c). */
+struct tex_spare
+{
+    struct tex_spare *next;
+    V3DTexture *gpu;                /* as OGLES2Texture's: the backend's */
+    UBYTE *rec;
+    ULONG serial;                   /* the job that last used it */
+    ULONG behind;                   /* levels changed since */
+    UWORD box[MAX_LEVELS][4];       /* where: x0, y0, x1, y1 */
+};
+
 struct OGLES2Texture
 {
     GLuint name;
@@ -68,6 +82,10 @@ struct OGLES2Texture
     /* GLES 2.0 4.4.3: deleting a texture detaches it from the deleting
      * context's bound framebuffer only; attached to another, it lives on
      * without its name (orphan) until the last attachment goes. */
+    struct tex_spare *spares;       /* a texture of one face: earlier GPU copies of the same layout */
+    UBYTE nspares;
+    ULONG renamed_job;              /* the job open or last when it was last renamed for a sub-image */
+    struct OGLES2Share *spare_share; /* whose list of such textures it is in */
     UWORD fbo_refs;                 /* framebuffer attachment points that refer to it */
     BOOL orphan;                    /* deleted while attached: freed with the last of them */
 };

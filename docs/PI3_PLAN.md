@@ -2808,6 +2808,15 @@ Done, each with its figures on the Pi 4 card:
   2,500; the smaller ones about half. Draws as before (three runs of `drawbench`, both orders). `m10-1`'s texture part leaves levels blank now and
   fills the free memory with a pattern before each texture; a library that never clears fails it.
 - Both: m2-4, m5-1, m6-6, m6-8, m7-4, m7-5 and m10-1 pass, m2-5's pictures are identical.
+- **A texture changed after a draw used it takes an earlier GPU copy back, done (2026-12-28).** For `glTexSubImage2D` on a texture of one face
+  (lightmap and glyph atlases changed every frame): a copy a rename takes away is kept, once this happens twice within 8 jobs, and
+  taken again when its job has rendered, with only the boxes changed since stored into it (`spare_taken`, `texture.c`; 2 copies, up to 6
+  within 4 MB; gone after 32 jobs without a rename, and at every other change). In the front end, so for both chips: the backends free
+  copies as before. `apibench`: a 16x16 box of a 512x512 texture and a draw 660 -> 400 us, the same with a job each 1,170 -> 820
+  (what is left is the job: about 500 texels are stored a time); RGB565 440 -> 270. Images given whole with `glTexImage2D` and S3TC boxes take the old
+  way. `m10-1`'s random texture test found a mistake in the first version (a texture deleted while on the share's list without a copy: an
+  endless loop); it passes with twelve seeds now, and a library that forgets the changed boxes fails it. m2-4, m4-1, m5-1, m6-6, m6-8, m7-4
+  and m7-5 pass, m2-5's pictures are identical.
 
 **Step 5, the Pi 3's own paths (written here, run in step 9).**
 1. **4x MSAA in parts.** `struct vc4_target` gets a full-resolution colour buffer beside `zs_full`'s: `VC4_TILE_FULL_RES` (16 KB) a
