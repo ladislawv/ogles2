@@ -1,0 +1,29 @@
+   139 close (count 0)
+   140 open (count 1)
+   141 display: render bitmap at 0x0A2F8464, 2560 bytes a row: in memory the GPU reaches
+   142 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+   143 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+   144 display: application window, 640x480, BGRA
+   145 aglCreateContext2: the colour destroyed by aglSwapBuffers (the default)
+   146 device: context pools for 640x480, D16, 4x MSAA (32x32 tiles), 18283584 bytes of GPU memory in use
+   147 aglCreateContext2: context 0x0921C764, 640x480
+   148 glLinkProgram: PROGDIR:shaders/b56f2c8490fb9919273d3526.v3dp (5 variants, 12552 bytes of code)
+   149 glLinkProgram: PROGDIR:shaders/5c2099f534924f5643bb4e21.v3dp (5 variants, 35856 bytes of code)
+   150 glLinkProgram: PROGDIR:shaders/869b8c574e15ca111268d3bb.v3dp (5 variants, 1560 bytes of code)
+   151 glLinkProgram: PROGDIR:shaders/25e2829ecb32c8c5720cf187.v3dp (5 variants, 1248 bytes of code)
+   152 glLinkProgram: PROGDIR:shaders/8e8e58e549d79085f8ad5002.v3dp (5 variants, 792 bytes of code)
+   153 glLinkProgram: PROGDIR:shaders/a96c30151df51cf156068de8.v3dp (5 variants, 2320 bytes of code)
+   154 job: framebuffer 2 drawn while a render runs: tile pools of its own from its next job on, so that its jobs can be queued
+   155 framebuffer 2: tile pools of its own for 512x512
+   156 texture 0 sampled while incomplete (it reads black): no GPU copy, level 0 0x0, min filter 0x2702, level 1 of 1 missing or inconsistent (logged once a texture)
+   157 draw: program 5c2099f534924f5643bb4e21: its 32-bit sampler variants (5)
+   158 job: framebuffer 5 drawn while a render runs: tile pools of its own from its next job on, so that its jobs can be queued
+   159 framebuffer 5: tile pools of its own for 160x120
+   160 aglDestroyContext: context 0x0921C764: freeing
+   161 device: context freed, 0 bytes of GPU memory still in use
+   162 aglDestroyContext: context 0x0921C764 (1500 frames, 0 dropped, 0 binning blocks added)
+   163 job: 1198 jobs chained behind a running render (1047 of them waited for an older one first)
+   164 timing: 1500 jobs, each on average: 1208 us of CPU work before its flush, 29 us waiting for binning, 1181 us for the render
+   165 timing: and in each flush 91 us building the render list, 45 us for the CPU cache before the GPU, 5 us after
+   166 timing: 150 swaps, 17380 us from one to the next on average, 1007 us of it presenting
+   167 timing: per frame 20 draws, 1671 us in them; in all 0 ms in glBuffer(Sub)Data, 1 ms in glTex(Sub)Image2D

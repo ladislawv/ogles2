@@ -1,0 +1,178 @@
+apibench OpenGL ES 2.0 ogles2.library 1.5, 40 ms a test; $VER: ogles2.library 1.99 (15.12.2026) s8b s5 PiStorm Pi 4 (V3D 4.2) and Pi 3 (VC4)
+API memcpy_64K                    16207        0.24 a byte
+API CopyMem_64K                   13935        0.21 a byte
+API memmove_64K                   12933        0.19 a byte
+API alloc1M_dirty                  3318        0.00 a byte
+API alloc1M_exec_clear           339334        0.32 a byte
+API alloc1M_memset               329243        0.31 a byte
+API alloc1M_movem_clear          319813        0.30 a byte
+API alloc1M_copy                 386842        0.36 a byte
+API alloc1M_copy_odd             378653        0.36 a byte
+API cache_clean                   34035
+API walk_64K                       6372       99.57 a KB
+API walk_64K_after_clean          51878      810.59 a KB
+API walk_512K                     47298       92.37 a KB
+API walk_512K_after_clean        169131      330.33 a KB
+API image_rgba8                  583397        8.90 a texel
+API sub64_rgba8                   19409        4.73 a texel
+API sub61_rgba8                   31499        8.46 a texel
+API mipmap_rgba8                 466965       21.37 a texel made
+API image_rgb8                   926444       14.13 a texel
+API sub64_rgb8                    44840       10.94 a texel
+API sub61_rgb8                    54760       14.71 a texel
+API mipmap_rgb8                  505054       23.11 a texel made
+API image_bgra8                  931272       14.21 a texel
+API sub64_bgra8                   44693       10.91 a texel
+API sub61_bgra8                   54484       14.64 a texel
+API mipmap_bgra8                 461546       21.12 a texel made
+API image_luminance              876625       13.37 a texel
+API sub64_luminance               43977       10.73 a texel
+API sub61_luminance               56153       15.09 a texel
+API mipmap_luminance             366017       16.75 a texel made
+API image_alpha                  700048       10.68 a texel
+API sub64_alpha                   29909        7.30 a texel
+API sub61_alpha                   43008       11.55 a texel
+API mipmap_alpha                 291764       13.35 a texel made
+API image_lum_alpha             1000487       15.26 a texel
+API sub64_lum_alpha               49495       12.08 a texel
+API sub61_lum_alpha               58232       15.64 a texel
+API mipmap_lum_alpha             395148       18.08 a texel made
+API image_rgb565                 410562        6.26 a texel
+API sub64_rgb565                  12148        2.96 a texel
+API sub61_rgb565                  28651        7.70 a texel
+API mipmap_rgb565                513160       23.49 a texel made
+API image_rgba4                  406913        6.20 a texel
+API sub64_rgba4                   13000        3.17 a texel
+API sub61_rgba4                   28320        7.61 a texel
+API mipmap_rgba4                 518834       23.75 a texel made
+API image_rgb5_a1                409766        6.25 a texel
+API sub64_rgb5_a1                 12467        3.04 a texel
+API sub61_rgb5_a1                 28030        7.53 a texel
+API mipmap_rgb5_a1               580427       26.57 a texel made
+API image_rgba_half             8186033      124.90 a texel
+API sub64_rgba_half              393076       95.96 a texel
+API sub61_rgba_half              384459      103.32 a texel
+API mipmap_rgba_half            2020613       92.49 a texel made
+API image_rgb_half              6762487      103.18 a texel
+API sub64_rgb_half               340391       83.10 a texel
+API sub61_rgb_half               322166       86.58 a texel
+API mipmap_rgb_half             1725636       78.99 a texel made
+API image_lum_half              2169005       33.09 a texel
+API sub64_lum_half               114896       28.05 a texel
+API sub61_lum_half               118018       31.71 a texel
+API mipmap_lum_half              164598        7.53 a texel made
+API image_rgba_float            2706375       41.29 a texel
+API sub64_rgba_float              82088       20.04 a texel
+API sub61_rgba_float              88979       23.91 a texel
+API image_rgb_float             2634373       40.19 a texel
+API sub64_rgb_float               82866       20.23 a texel
+API sub61_rgb_float               89726       24.11 a texel
+API image_depth16                517192        7.89 a texel
+API sub64_depth16                 32082        7.83 a texel
+API sub61_depth16                 41616       11.18 a texel
+API image_depth32                716570       10.93 a texel
+API sub64_depth32                 32388        7.90 a texel
+API sub61_depth32                 43728       11.75 a texel
+API image_d24s8                  720573       10.99 a texel
+API sub64_d24s8                   28321        6.91 a texel
+API sub61_d24s8                   41506       11.15 a texel
+API image_etc1                    52319        0.79 a texel
+API image_bc1                     51641        0.78 a texel
+API sub64_bc1                      3258        0.79 a texel
+API sub61_bc1                      6420        1.78 a texel
+API image_bc3                     92753        1.41 a texel
+API sub64_bc3                      5020        1.22 a texel
+API sub61_bc3                      8423        2.33 a texel
+API draw_arrays                    4183
+API draw_strip                     4481
+API draw_fan                       4130
+API draw_lines                     4212
+API draw_line_loop                 4112
+API draw_points                    4217
+API draw_u8_static                 5414
+API draw_u16_static                5314
+API draw_u32_static                5331
+API draw_u8_client                 7391
+API draw_u16_client                6938
+API draw_u32_client                6497
+API draw_dynamic                   5697
+API draw_dynamic_sub128            6982
+API draw_static_sub128             6611
+API draw_one_array                 5344
+API draw_viewport                  7608
+API draw_scissor                   7376
+API draw_colormask                 6969
+API draw_stencil                   7432
+API draw_texparam                  7985
+API draw_uniform4f                 8480
+API draw_cull                      6981
+API draw_polyoffset                6943
+API draw_fbo_textures              5905
+API draw_3000_vertices             4130
+API draw_skin_96vec4              12071       31.43 a word
+API draw_skin_8vec4                7007
+API ring64K_vertices               5643
+API ring64K_static                 5561
+API atlas512_box16                 3826
+API atlas512_box16_draw          427353
+API atlas512_box16_job           806367
+API atlas512_mips_box16_draw     694128
+API atlas512_565_box16_draw      274877
+API x_cube_face                   49701        3.03 a pixel
+API x_copy_luminance             744712       45.45 a pixel
+API 640x480_draw                 956787
+API 640x480_copy_sub            1747088
+API 640x480_read                3607508
+API 640x480_read_16x16          1084645
+API 640x480_read_61x61          1091976
+API 640x480_gen_mipmap          1623896
+API job_flush                    283215
+API job_finish                   280587
+API job_swap                     267501
+API job_fbo_switch               241188
+API job_clear_swap               257161
+API job_clear_fbo                234077
+API job_read_1x1                 308547
+API job_read_rgba                444770
+API job_copy_sub                 512085
+API job_copy_image               810709
+API job_depth_clear               12910
+API job_reread_rgba               60803        3.71 a pixel
+API job_fbo_discard              247390
+API buf_data64K_dynamic           10379        0.15 a byte
+API buf_data64K_static             9679        0.14 a byte
+API buf_sub64K_dynamic             9724        0.14 a byte
+API buf_sub64K_static             15928        0.24 a byte
+API buf_map64K                      632        0.00 a byte
+API buf_sub64                       451
+API buf_gen_data1K_delete          2944
+API buf_orphan64K                   501        0.00 a byte
+API glGetError                      265
+API glGetIntegerv                   397
+API get_viewport                    428
+API glGetFloatv                     395
+API glIsEnabled                     281
+API glGetUniformLocation            410
+API glGetAttribLocation             381
+API glViewport                      264
+API glScissor                       263
+API glBlendFunc                     310
+API glDepthMask                     252
+API glColorMask                     264
+API glTexParameteri                 354
+API glActiveTexture                 266
+API glCheckFramebuffer              281
+API glBindFramebuffer               528
+API glClearColor                    313
+API glUniform1i                     486
+API glUniform4fv_8                  936
+API glUniform4fv_32                2270
+API glUniform4fv_96                5952
+API glVertexAttribPointer           296
+API glEnableVertexAttrib            272
+API glVertexAttrib4f                283
+API texture16_gen_del              8420
+API link_from_cache             1720181
+API glGetUniformfv                  569
+API glIsTexture                     324
+DONE

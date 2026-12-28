@@ -1,0 +1,49 @@
+   197 close (count 0)
+   198 open (count 1)
+   199 display: mode 0x50031200 has pixel format 9, needs 32-bit BGRA or RGBA
+   200 aglCreateContext2: failed, error 4
+   201 display: mode 0x50031201 has pixel format 10, needs 32-bit BGRA or RGBA
+   202 aglCreateContext2: failed, error 4
+   203 display: render bitmap at 0x377E9000, 2560 bytes a row: NOT in memory the GPU reaches
+   204 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+   205 display: screen buffer 1 at 0x377E9000
+   206 display: screen buffer 2 at 0x0B4C1164
+   207 display: screen buffer 3 at 0x0B5ED16C
+   208 vsync: the HVS's frame counter, a refresh of 16666 us, 1080 lines
+   209 display: 3 screen buffers flipped by ChangeScreenBuffer on the library's screen, by a task of their own: no tearing, at most the refresh rate (vsync is the flips')
+   210 display: the card: $VER: VideoCore 2.0 (05.12.2026) git:99455de (screen buffers flip without busy-waiting from VideoCore.card 2.0 on)
+   211 display: fullscreen, 640x480, BGRA
+   212 aglCreateContext2: the colour destroyed by aglSwapBuffers (the default)
+   213 device: context pools for 640x480, D16, 4x MSAA (32x32 tiles), 18283584 bytes of GPU memory in use
+   214 aglCreateContext2: context 0x0921C764, 640x480
+   215 glLinkProgram: PROGDIR:shaders/b56f2c8490fb9919273d3526.v3dp (5 variants, 12552 bytes of code)
+   216 glLinkProgram: PROGDIR:shaders/5c2099f534924f5643bb4e21.v3dp (5 variants, 35856 bytes of code)
+   217 glLinkProgram: PROGDIR:shaders/869b8c574e15ca111268d3bb.v3dp (5 variants, 1560 bytes of code)
+   218 glLinkProgram: PROGDIR:shaders/25e2829ecb32c8c5720cf187.v3dp (5 variants, 1248 bytes of code)
+   219 glLinkProgram: PROGDIR:shaders/8e8e58e549d79085f8ad5002.v3dp (5 variants, 792 bytes of code)
+   220 glLinkProgram: PROGDIR:shaders/a96c30151df51cf156068de8.v3dp (5 variants, 2320 bytes of code)
+   221 job: framebuffer 2 drawn while a render runs: tile pools of its own from its next job on, so that its jobs can be queued
+   222 framebuffer 2: tile pools of its own for 512x512
+   223 texture 0 sampled while incomplete (it reads black): no GPU copy, level 0 0x0, min filter 0x2702, level 1 of 1 missing or inconsistent (logged once a texture)
+   224 draw: program 5c2099f534924f5643bb4e21: its 32-bit sampler variants (5)
+   225 job: framebuffer 5 drawn while a render runs: tile pools of its own from its next job on, so that its jobs can be queued
+   226 framebuffer 5: tile pools of its own for 160x120
+   227 job: framebuffer 3 drawn while a render runs: tile pools of its own from its next job on, so that its jobs can be queued
+   228 job: framebuffer 1 drawn while a render runs: tile pools of its own from its next job on, so that its jobs can be queued
+   229 framebuffer 1: tile pools of its own for 512x512
+   230 framebuffer 3: tile pools of its own for 640x480
+   231 display: screen buffer 2 moved from 0x0B4C1164 to 0x37915000 (by rtg.library)
+   232 display: screen buffer 3 moved from 0x0B5ED16C to 0x37A41000 (by rtg.library)
+   233 aglDestroyContext: context 0x0921C764: freeing
+   234 device: context freed, 0 bytes of GPU memory still in use
+   235 display: the flip task waited for 149 renders, 12175 us on average, in 274 sleeps (0 given up after 2 s)
+   236 display: the flip task: 150 ChangeScreenBuffer calls, 2199 us on average (asleep to the blank)
+   237 display: 150 flips of 3 screen buffers, 0 refused, 0 swaps with nothing drawn (not flipped); 0 waits for a buffer off the display, 0 us on average; 0 pictures copied (preserved colour)
+   238 display: 146 flips seen on display by the HVS, the buffer before free at once; 0 not seen (the safe message waited for)
+   239 display: 150 locks of a screen buffer, 12 us on average, 0 more spared during a flip; 2 moves by rtg.library
+   240 aglDestroyContext: context 0x0921C764 (1500 frames, 0 dropped, 0 binning blocks added)
+   241 job: 1494 jobs chained behind a running render (1490 of them waited for an older one first)
+   242 timing: 1500 jobs, each on average: 342 us of CPU work before its flush, 48 us waiting for binning, 14 us for the render
+   243 timing: and in each flush 1184 us building the render list, 48 us for the CPU cache before the GPU, 0 us after
+   244 timing: 150 swaps, 17554 us from one to the next on average, 1 us of it presenting
+   245 timing: per frame 20 draws, 2258 us in them; in all 0 ms in glBuffer(Sub)Data, 1 ms in glTex(Sub)Image2D

@@ -1,0 +1,23 @@
+    43 close (count 0)
+    44 open (count 1)
+    45 display: render bitmap at 0x0A2F8464, 2560 bytes a row: in memory the GPU reaches
+    46 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+    47 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+    48 display: application window, 640x480, BGRA
+    49 aglCreateContext2: the colour destroyed by aglSwapBuffers (the default)
+    50 device: context pools for 640x480, D16, 18212928 bytes of GPU memory in use
+    51 aglCreateContext2: context 0x083FA4DC, 640x480
+    52 glLinkProgram: PROGDIR:shaders/979813889518f75fefac46b0.v3dp (5 variants, 32944 bytes of code)
+    53 glLinkProgram: PROGDIR:shaders/37ec59dfa58c405ccec137ea.v3dp (5 variants, 600 bytes of code)
+    54 glLinkProgram: PROGDIR:shaders/23aaf3137b53a13416d66210.v3dp (5 variants, 8528 bytes of code)
+    55 glLinkProgram: PROGDIR:shaders/1c7f18a4fe584df6d18e6a9e.v3dp (5 variants, 1664 bytes of code)
+    56 job: framebuffer 2 drawn while a render runs: tile pools of its own from its next job on, so that its jobs can be queued
+    57 framebuffer 2: tile pools of its own for 64x64
+    58 aglDestroyContext: context 0x083FA4DC: freeing
+    59 device: context freed, 0 bytes of GPU memory still in use
+    60 aglDestroyContext: context 0x083FA4DC (310 frames, 0 dropped, 0 binning blocks added)
+    61 job: 9 jobs chained behind a running render (0 of them waited for an older one first)
+    62 timing: 310 jobs, each on average: 338 us of CPU work before its flush, 18 us waiting for binning, 7839 us for the render
+    63 timing: and in each flush 57 us building the render list, 52 us for the CPU cache before the GPU, 24 us after
+    64 timing: 150 swaps, 17963 us from one to the next on average, 1021 us of it presenting
+    65 timing: per frame 2 draws, 387 us in them; in all 0 ms in glBuffer(Sub)Data, 0 ms in glTex(Sub)Image2D

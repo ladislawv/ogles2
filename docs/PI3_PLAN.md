@@ -1314,7 +1314,7 @@ last (PD11). It takes in items 1 to 3 below: item 3's archives on the Pi 4 card 
 2. **Owed on the Pi 3 card:** the upload package, `p5-1`, Quake III with `r_swapInterval 1` and with the colour destroyed against
    preserved. Optional: the whole dEQP list with beta 3's compiler (about six hours; only `uniform_api` was run).
 3. **Owed for 1.5-beta3:** the SDK and SDL archives have run on neither card. Its user and demos archives passed on the Pi 4 card
-   (2026-12-28, ง11 step 8).
+   (2026-12-28, ยง11 step 8).
 4. **The station's `LIBS:`** has an own `ogles2.library` 1.5 of 2026-12-10 (370,940 bytes, called "1.5-beta2"), without issue 7's fix,
    its source not here, and a compiler of 2026-12-02. Installing beta 3 there needs the owner's permission. Until then it wins over a
    package's library of the same version: test with a library built as 1.99 (CONTRIBUTING.md, "Traps").
@@ -2975,7 +2975,7 @@ the speed table against beta 3, into this section.
   `-2153.txt`): **17,131 of 17,181 passed, 26 failed**, 18 not supported, 6 warnings, the same count as on 2026-12-10. 25 failures are the known
   ones (`texture` 24, `shaders-texture_functions` 1); `multisample` in 4x MSAA 16 of 16.
 - **The 26th, not explained: `texture.format.rgb888_2d_pot`** (largest difference 219; `ogles2-m7-1-20261228-225215`), most likely the old
-  intermittent fault of `a8_cube_pot` (2026-11-07) and `la88_cube_pot` (2026-12-10; `DEVELOPMENT_PLAN.md` ง13), which ogles3 has too. The first
+  intermittent fault of `a8_cube_pot` (2026-11-07) and `la88_cube_pot` (2026-12-10; `DEVELOPMENT_PLAN.md` ยง13), which ogles3 has too. The first
   time with a 2D texture, so not a matter of cube faces. Its pictures were not kept. The 36 `texture.format` cases then ran 150 times, the
   program started anew each time (5,400 cases): no failure (`-230525`). `Run-M1` has `REPEAT=<rounds>` for that now, which keeps
   only the rounds with a failure. **Next time:** the whole `texture` part in rounds with `IMAGES=1`, since the cases alone do not show it.
