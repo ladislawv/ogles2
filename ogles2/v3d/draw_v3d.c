@@ -28,6 +28,7 @@
 #include "backend.h"
 #include "backend_v3d.h"
 #include "draw_private.h"
+#include "convert.h"
 #include "v3d_context.h"
 #include "v3d_commands.h"
 #include "v3d_clbuf.h"
@@ -382,115 +383,6 @@ struct attr_src
     UBYTE vsize, vtype, normalized, is_signed;
 };
 
-/* Emu68 runs a memory access as dearly as several register operations:
- * movem moves four longs with one (tests/perf/emuspeed: 100 words swapped
- * 1.1 us a long at a time, 0.23 us with movem). Byte order swapped in
- * registers in between. */
-#define SWAP4 "ror.w #8,%%d0\n\tswap %%d0\n\tror.w #8,%%d0\n\t" \
-              "ror.w #8,%%d1\n\tswap %%d1\n\tror.w #8,%%d1\n\t" \
-              "ror.w #8,%%d2\n\tswap %%d2\n\tror.w #8,%%d2\n\t" \
-              "ror.w #8,%%d3\n\tswap %%d3\n\tror.w #8,%%d3\n\t"
-
-/* n longs from s to d in the other byte order. */
-static void swap_longs(ULONG *d, const ULONG *s, ULONG n)
-{
-    ULONG q;
-    for (q = n >> 2; q; q--)
-        __asm__ volatile("movem.l (%0)+,%%d0-%%d3\n\t" SWAP4
-                         "movem.l %%d0-%%d3,(%1)\n\t"
-                         "lea (16,%1),%1"
-                         : "+a"(s), "+a"(d) : : "d0", "d1", "d2", "d3", "memory");
-    for (n &= 3; n; n--)
-        *d++ = le32(*s++);
-}
-
-/* n 32-bit indices less `base`, in the other byte order. */
-static void swap_indices(ULONG *d, const ULONG *s, ULONG n, ULONG base)
-{
-    ULONG q;
-    for (q = n >> 2; q; q--)
-        __asm__ volatile("movem.l (%0)+,%%d0-%%d3\n\t"
-                         "sub.l %2,%%d0\n\tsub.l %2,%%d1\n\tsub.l %2,%%d2\n\tsub.l %2,%%d3\n\t" SWAP4
-                         "movem.l %%d0-%%d3,(%1)\n\t"
-                         "lea (16,%1),%1"
-                         : "+a"(s), "+a"(d) : "d"(base) : "d0", "d1", "d2", "d3", "memory");
-    for (n &= 3; n; n--)
-        *d++ = le32(*s++ - base);
-}
-
-/* `count` elements of `n` components of `type` into the GPU's byte order. */
-static void convert_elems(UBYTE *dst, ULONG dst_stride, const UBYTE *src, ULONG src_stride,
-                          ULONG count, GLint n, GLenum type)
-{
-    ULONG i;
-    int k;
-    switch (type) {
-    case GL_FLOAT:
-    case GL_FIXED:
-        /* Word loads straight from the array (the 68020 reads any address;
-         * -fno-strict-aliasing): the copy is most of a draw's CPU time. */
-        if (src_stride == (ULONG)n * 4 && dst_stride == src_stride) {
-            swap_longs((ULONG *)dst, (const ULONG *)src, count * (ULONG)n);
-            break;
-        }
-        /* Strided (a position in a 4-float slot, interleaved arrays): one
-         * movem each way a vertex. */
-        if (n == 4) {
-            for (i = 0; i < count; i++, src += src_stride, dst += dst_stride)
-                __asm__ volatile("movem.l (%0),%%d0-%%d3\n\t" SWAP4 "movem.l %%d0-%%d3,(%1)"
-                                 : : "a"(src), "a"(dst) : "d0", "d1", "d2", "d3", "memory");
-            break;
-        }
-        if (n == 3) {
-            for (i = 0; i < count; i++, src += src_stride, dst += dst_stride)
-                __asm__ volatile("movem.l (%0),%%d0-%%d2\n\t"
-                                 "ror.w #8,%%d0\n\tswap %%d0\n\tror.w #8,%%d0\n\t"
-                                 "ror.w #8,%%d1\n\tswap %%d1\n\tror.w #8,%%d1\n\t"
-                                 "ror.w #8,%%d2\n\tswap %%d2\n\tror.w #8,%%d2\n\t"
-                                 "movem.l %%d0-%%d2,(%1)"
-                                 : : "a"(src), "a"(dst) : "d0", "d1", "d2", "memory");
-            break;
-        }
-        if (n == 2) {
-            for (i = 0; i < count; i++, src += src_stride, dst += dst_stride)
-                __asm__ volatile("movem.l (%0),%%d0-%%d1\n\t"
-                                 "ror.w #8,%%d0\n\tswap %%d0\n\tror.w #8,%%d0\n\t"
-                                 "ror.w #8,%%d1\n\tswap %%d1\n\tror.w #8,%%d1\n\t"
-                                 "movem.l %%d0-%%d1,(%1)"
-                                 : : "a"(src), "a"(dst) : "d0", "d1", "memory");
-            break;
-        }
-        for (i = 0; i < count; i++, src += src_stride, dst += dst_stride) {
-            const ULONG *s = (const ULONG *)src;
-            ULONG *d = (ULONG *)dst;
-            for (k = 0; k < n; k++)
-                d[k] = le32(s[k]);
-        }
-        break;
-    case GL_SHORT:
-    case GL_UNSIGNED_SHORT:
-        for (i = 0; i < count; i++, src += src_stride, dst += dst_stride)
-            for (k = 0; k < n; k++) {
-                dst[k * 2] = src[k * 2 + 1];
-                dst[k * 2 + 1] = src[k * 2];
-            }
-        break;
-    default: /* bytes: no swap */
-        if (n == 4 && src_stride == 4 && dst_stride == 4) { /* packed colours: movem (memcpy) */
-            memcpy(dst, src, count * 4);
-            break;
-        }
-        if (n == 4) { /* colours: one word each, no memcpy call */
-            for (i = 0; i < count; i++, src += src_stride, dst += dst_stride)
-                *(ULONG *)dst = *(const ULONG *)src;
-            break;
-        }
-        for (i = 0; i < count; i++, src += src_stride, dst += dst_stride)
-            memcpy(dst, src, (ULONG)n);
-        break;
-    }
-}
-
 /* Copies [first, first+count) of an enabled array in the GPU's byte order,
  * tightly packed at a 4-byte stride: a client array into the state buffer
  * per draw (plan 7.5), a buffer's through its kept GPU copy (buffer.c). */
@@ -518,7 +410,7 @@ static BOOL copy_array(struct OGLES2Context *ctx, const struct OGLES2Array *a, G
     else if (a->buffer) {
         ULONG vertices, base = ogles2_buffer_copy(ctx, a->buffer, (ULONG)a->pointer, n, a->type,
                                                   out->normalized, a->stride, (ULONG)(n * es),
-                                                  &out->stride, &vertices, convert_elems);
+                                                  &out->stride, &vertices, ogles2_convert_elems);
         /* The draw checked the range against the buffer (arrays_ok). */
         if (!base || (ULONG)first + (ULONG)count > vertices)
             return FALSE;
@@ -535,7 +427,7 @@ static BOOL copy_array(struct OGLES2Context *ctx, const struct OGLES2Array *a, G
     out->address = (ULONG)dst;
     out->stride = dst_stride;
     ctx->n_vbytes += dst_stride * (ULONG)count;
-    convert_elems(dst, dst_stride, src + (ULONG)first * src_stride, src_stride, (ULONG)count, n, a->type);
+    ogles2_convert_elems(dst, dst_stride, src + (ULONG)first * src_stride, src_stride, (ULONG)count, n, a->type);
     if (probe_addr) {
         ULONG len = dst_stride * (ULONG)count;
         CachePreDMA((APTR)out->address, &len, 0);
@@ -1258,14 +1150,9 @@ BOOL ogles2_v3d_draw(struct OGLES2Context *ctx, const struct OGLES2DrawCall *dc)
         if (!ib)
             goto nomem;
         if (el->type == GL_UNSIGNED_INT) {
-            swap_indices((ULONG *)ib, el->indices, (ULONG)el->count, el->min);
+            ogles2_swap_indices32((ULONG *)ib, el->indices, (ULONG)el->count, el->min);
         } else if (el->type == GL_UNSIGNED_SHORT) {
-            const UWORD *in = el->indices;
-            for (k = 0; k < (ULONG)el->count; k++) {
-                UWORD x = (UWORD)(in[k] - el->min);
-                ib[2 * k] = (UBYTE)x;
-                ib[2 * k + 1] = (UBYTE)(x >> 8);
-            }
+            ogles2_swap_indices16((UWORD *)ib, el->indices, (ULONG)el->count, el->min);
         } else {
             const UBYTE *in = el->indices;
             for (k = 0; k < (ULONG)el->count; k++)

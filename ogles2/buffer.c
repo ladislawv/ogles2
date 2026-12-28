@@ -24,6 +24,7 @@
 #include <string.h>
 #include "ogles2_internal.h"
 #include "backend.h"
+#include "convert.h"
 #include "v3d_context.h"
 #include "v3d_frame.h"
 #include "v3d_hw.h"
@@ -469,7 +470,6 @@ void ogles2_glBufferData(struct OGLES2Context *ctx, GLenum target, GLsizeiptr si
  * job does not read re-converts the elements those bytes touch, in place;
  * a copy the open job reads is retired with it and rebuilt at its next use
  * (busy_change: not again and again). The data serial has been bumped already. */
-static void swap16(UBYTE *dst, const UBYTE *src, ULONG n);
 static void patch_copies(struct OGLES2Context *ctx, struct OGLES2Buffer *b, ULONG off, ULONG len)
 {
     ULONG busy = 0;
@@ -499,7 +499,7 @@ static void patch_copies(struct OGLES2Context *ctx, struct OGLES2Buffer *b, ULON
             if (i1 > c->vertices)
                 i1 = c->vertices;
             if (i0 < i1)
-                swap16((UBYTE *)c->mem.hostptr + 2 * i0, b->data + 2 * i0, i1 - i0);
+                ogles2_swap_indices16((UWORD *)c->mem.hostptr + i0, (const UWORD *)b->data + i0, i1 - i0, 0);
             continue;
         }
         stride = c->stride ? (ULONG)c->stride : c->elem_bytes;
@@ -719,16 +719,6 @@ struct OGLES2Buffer *ogles2_buffer_element(struct OGLES2Context *ctx)
     return bs ? bs->element : 0;
 }
 
-/* Byte-swaps 16-bit indices. */
-static void swap16(UBYTE *dst, const UBYTE *src, ULONG n)
-{
-    ULONG j;
-    for (j = 0; j < n; j++) {
-        dst[2 * j] = src[2 * j + 1];
-        dst[2 * j + 1] = src[2 * j];
-    }
-}
-
 /* A GL_STATIC_DRAW element buffer read as 16-bit indices: a GPU copy of the
  * whole of it, little-endian, kept as one of its copies (the marker type
  * GL_ELEMENT_ARRAY_BUFFER, which no attribute has), so that VC4 can point an
@@ -762,7 +752,7 @@ ULONG ogles2_buffer_index_copy(struct OGLES2Context *ctx, struct OGLES2Buffer *b
     }
     /* No cache call: the job that reads it is flushed after a clean of the
      * whole data cache (job.c, clean_all). */
-    swap16((UBYTE *)c->mem.hostptr, b->data, b->size >> 1);
+    ogles2_swap_indices16((UWORD *)c->mem.hostptr, (const UWORD *)b->data, b->size >> 1, 0);
     c->serial = b->serial;
     c->type = GL_ELEMENT_ARRAY_BUFFER;
     c->elem_bytes = 2;

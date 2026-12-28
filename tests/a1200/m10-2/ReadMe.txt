@@ -4,9 +4,9 @@ ogles2 M10 run 2
 What this is
 ------------
 The library's loops for the CPU by themselves, compared with plain ones for
-every address, length and layout, and timed: block copies and clears. They
-are the library's own source files built into the tests, so no library is
-opened and no OpenGL ES used.
+every address, length and layout, and timed: block copies and clears,
+vertices and indices. They are the library's own source files built into
+the tests, so no library is opened and no OpenGL ES used.
 
 Nothing appears on the screen; it takes less than a minute.
 
@@ -21,4 +21,5 @@ Contents
 --------
 Run-M1               the test script
 bin/memcheck         memcpy, memmove, memset, memcmp (ogles2/runtime.c)
+bin/convbench        vertex arrays and indices (ogles2/convert.c)
 notes-template.txt   copied to results/notes.txt at the end

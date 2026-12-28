@@ -36,6 +36,7 @@
 #include "../ogles2_internal.h"
 #include "../backend.h"
 #include "../draw_private.h"
+#include "../convert.h"
 #include "vc4core.h"
 #include "vc4_os.h"
 #include "v3d_types.h"
@@ -265,38 +266,20 @@ static BOOL ubo_copy(struct vc4_ctx *c, const struct OGLES2Program *p, int si, U
 
 /* ---- vertex data ---- */
 
-/* count elements of n components of type into the GPU's byte order. */
+/* count elements of n components of type into the GPU's byte order (convert.c). */
 static void convert(UBYTE *dst, ULONG dst_stride, const UBYTE *src, ULONG src_stride, ULONG count, GLint n,
                     GLenum type)
 {
-    ULONG i;
-    int k, es = type_size(type);
-    /* GL_FIXED as floats (vc4_attr_format says so): VC4's shaders read no fixed
-     * type (a position of zeros, dEQP draw.random); Mesa's vertex buffers convert too. */
-    if (type == GL_FIXED) {
-        for (i = 0; i < count; i++, src += src_stride, dst += dst_stride)
-            for (k = 0; k < n; k++)
-                ((ULONG *)dst)[k] = vc4_le32(fbits((float)((const LONG *)src)[k] / 65536.0f));
+    int k;
+    if (type != GL_FIXED) {
+        ogles2_convert_elems(dst, dst_stride, src, src_stride, count, n, type);
         return;
     }
-    /* Whole words a vertex (the 68k takes them unaligned), the type decided
-     * once: 5 ms of Quake III's frame went on this byte by byte (P5). */
-    if (es == 4) {
-        for (i = 0; i < count; i++, src += src_stride, dst += dst_stride)
-            for (k = 0; k < n; k++)
-                ((ULONG *)dst)[k] = vc4_le32(((const ULONG *)src)[k]);
-    } else if (es == 2) {
-        for (i = 0; i < count; i++, src += src_stride, dst += dst_stride)
-            for (k = 0; k < n; k++)
-                ((UWORD *)dst)[k] = vc4_le16(((const UWORD *)src)[k]);
-    } else if (n == 4) { /* colours */
-        for (i = 0; i < count; i++, src += src_stride, dst += dst_stride)
-            *(ULONG *)dst = *(const ULONG *)src;
-    } else {
-        for (i = 0; i < count; i++, src += src_stride, dst += dst_stride)
-            for (k = 0; k < n; k++)
-                dst[k] = src[k];
-    }
+    /* GL_FIXED as floats (vc4_attr_format says so): VC4's shaders read no fixed
+     * type (a position of zeros, dEQP draw.random); Mesa's vertex buffers convert too. */
+    for (; count; count--, src += src_stride, dst += dst_stride)
+        for (k = 0; k < n; k++)
+            ((ULONG *)dst)[k] = vc4_le32(fbits((float)((const LONG *)src)[k] / 65536.0f));
 }
 
 struct attr_src
@@ -1002,10 +985,7 @@ BOOL ogles2_vc4_draw(struct OGLES2Context *ctx, const struct OGLES2DrawCall *dc)
                 if (!(x = claim(c, (bytes ? n : 2 * n) + 4, 16, &ib)))
                     goto nomem;
                 if (el->type == GL_UNSIGNED_SHORT) {
-                    const UWORD *in = el->indices;
-                    UWORD *o = (UWORD *)x, m = (UWORD)el->min;
-                    for (j = 0; j < n; j++)
-                        o[j] = vc4_le16((UWORD)(in[j] - m));
+                    ogles2_swap_indices16((UWORD *)x, el->indices, n, el->min);
                 } else if (el->type == GL_UNSIGNED_INT) {
                     const ULONG *in = el->indices;
                     UWORD *o = (UWORD *)x;

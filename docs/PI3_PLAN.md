@@ -2748,6 +2748,14 @@ Done, each with its figures on the Pi 4 card:
   compares these four with byte loops (49,720 checks). 64 KB from an odd address 30 us, as from an even one; 32 bytes 72 ns. In
   `apibench` nothing moved beyond the spread: the library's large copies were aligned. m1-5, m4-1, m10-1, m6-6 and m7-5 pass, m2-5's
   pictures are identical.
+- **Vertices and indices, done (2026-12-28).** `ogles2/convert.c`, one file for both backends: the Pi 4's whole conversion, and in
+  `vc4/draw_vc4.c` all but `GL_FIXED`, which stays a float there. New against ogles3: 16-bit indices rebased and swapped two a long word
+  at any address, by `movem` (4.4 -> 0.9 ns an index), for draws of both chips and the kept index copies. `convbench` in `m10-2` compares
+  every type, stride, odd address and count with the loops before (12,480 runs, and 1,136 of indices). ns a vertex: two to four shorts 21-23 ->
+  1.6-3.2, bytes 43-58 -> 1.6-1.9, floats 2.4-19 -> 1.4-3.7. In `perf-1` (`ogles2-perf-1-20261228-154903`): `draw_same` 6.51 -> 5.61 us,
+  `draw_client_arrays` 8.22 -> 7.05, `frame_mix` 792 -> 821 frames a second; the first draw of a mesh with 16-bit arrays (`meshfirst`,
+  "short") about half. m10-1, m2-4, m4-1, m5-1, m6-6 and m7-5 pass, m2-5's pictures are identical. The Pi 3's side is compiled and its loops
+  are the tested ones; its draws are step 9's.
 
 **Step 4, textures on the Pi 4.** `v3dcore/hw/v3d_hw.c` and `v3d_texture.c` of `32282d7` and `c90974b`, with the calls in
 `texture.c` and `v3d/texture_v3d.c`. The files differ little from ogles3's (315 and 170 changed lines, nearly all of them these
