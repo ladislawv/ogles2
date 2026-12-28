@@ -133,6 +133,8 @@ struct OGLES2Context *ogles2_aglCreateContext2(ULONG *errcode, struct TagItem *t
                     ctx->probe |= OGLES2_PROBE_VC4RECORDS;
                 else if (*p == 'X')
                     ctx->probe |= OGLES2_PROBE_NO_MS_SAVE;
+                else if (*p == 'N')
+                    ctx->probe |= OGLES2_PROBE_WHOLE_STREAMS;
                 else if (*p == 'W')
                     ctx->probe |= OGLES2_PROBE_DRAW_TIME;
             }

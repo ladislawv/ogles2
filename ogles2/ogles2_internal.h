@@ -392,6 +392,7 @@ struct OGLES2Program
     ULONG cbuf_ver[2];                /* bumped by every change to cbuf[k] */
     const struct OGLES2Variant *us_var[2];
     ULONG us_gen[2], us_cbuf_ver[2], us_state_ver[2], us_addr[2];
+    ULONG *us_cpu[2];                 /* the Pi 3's: us_addr is the GPU's address there */
     struct OGLES2Context *us_ctx[2];
     UBYTE nslots;                     /* vertex input slots (0xff: not mapped yet) */
     UBYTE slot_attrib[16];            /* the generic attribute of each (0xff: none) */
@@ -725,6 +726,8 @@ struct OGLES2Context
 #define OGLES2_PROBE_TIMED (OGLES2_PROBE_DRAW_TIME | OGLES2_PROBE_PERIODIC)
 #define OGLES2_PROBE_VC4KEYS 2048UL /* V: log the distinct VC4 shader keys each program's draws need (vc4keys.c) */
 #define OGLES2_PROBE_NO_MS_SAVE 8192UL /* X: 4x MSAA samples not kept across a mid-frame flush, as until 1.5-beta3 (job.c) */
+#define OGLES2_PROBE_WHOLE_STREAMS 32768UL /* N: the Pi 3's uniform streams word by word at every draw, as until
+                                            * 1.5-beta3 (vc4/draw_vc4.c) */
 #define OGLES2_PROBE_VC4RECORDS 4096UL /* R: write each program's VC4 key records to T:ogles2-vc4keys/ for the
                                         * offline corpus (ogles2/vc4/drawkey_vc4.c) */
 void ogles2_vc4_record_draw(struct OGLES2Context *ctx, struct OGLES2Program *p, GLenum mode, int psize);

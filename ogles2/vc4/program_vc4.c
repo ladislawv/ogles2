@@ -92,6 +92,7 @@ const char *ogles2_vc4_variant_recipe(struct OGLES2Variant *v, BOOL *clip_z, ULO
 {
     UWORD j;
     BOOL tex = FALSE;
+    ULONG need = 0;
     *clip_z = FALSE;
     v->uses_ubo = 0;
     for (j = 0; j < v->nrecipe; j++) {
@@ -100,12 +101,15 @@ const char *ogles2_vc4_variant_recipe(struct OGLES2Variant *v, BOOL *clip_z, ULO
             *bad = t;
             return "unknown uniform recipe type:";
         }
+        if (t == VC4_U_UNIFORM && v->rdata[j] >= need)
+            need = v->rdata[j] + 1;
         if (t == VC4_U_UBO0_ADDR || t == VC4_U_UBO1_ADDR)
             v->uses_ubo = 1;
         if (t >= VC4_U_TEXTURE_CONFIG_P0 && t <= VC4_U_TEXTURE_MSAA_ADDR)
             tex = TRUE;
     }
     v->no_textures = !tex && !v->uses_ubo;
+    VC4_PROG(v)->cbuf_need = need > 0xffff ? 0xffff : (UWORD)need;
     return 0;
 }
 

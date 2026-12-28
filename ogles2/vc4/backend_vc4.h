@@ -30,7 +30,7 @@ struct vc4_prog
     UBYTE vattr_offsets[9];      /* per attribute, and [8] the total: the VPM layout */
     UBYTE nfs_inputs;            /* the fragment shader's inputs (slot, swizzle pairs): a fragment
                                   * variant's own; a vertex variant's key's (those it writes) */
-    UWORD pad;
+    UWORD cbuf_need;             /* the constant buffer words its recipe reads: the largest + 1 */
     ULONG color_inputs, num_texture_samples;
     const UBYTE *fs_inputs;      /* nfs_inputs pairs, in the file */
 };

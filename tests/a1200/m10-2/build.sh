@@ -20,3 +20,5 @@ done
 VC4=("-I$B/gen/include" "-I$B/gen/ogles2" "-I$REPO/v3dcore/include" "-I$REPO/vc4core/include" "-I$REPO/vc4core")
 "${CC[@]}" "${VC4[@]}" "$REPO/tests/perf/vc4tile.c" "$REPO/vc4core/tiling.c" "$REPO/ogles2/convert.c" \
     "$REPO/ogles2/texels.c" "$REPO/ogles2/vc4/s3tc.c" "$REPO/ogles2/vc4/key_vc4.c" -o "$PKG/bin/vc4tile"
+"${CC[@]}" "${VC4[@]}" "$REPO/tests/perf/vc4uniforms.c" "$REPO/ogles2/convert.c" \
+    "$REPO/ogles2/vc4/program_vc4.c" -o "$PKG/bin/vc4uniforms"

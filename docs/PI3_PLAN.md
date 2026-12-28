@@ -2850,6 +2850,12 @@ Written, each checked as far as the Pi 4 card and the PC can (their runs on the 
   52,296 boxes, and `s3tctest` compares the decoder with Mesa's. Times on the Pi 4's CPU, us, before -> after: RGBA8 1024x1024 13,100 -> 6,300,
   a 61x61 box 90 -> 51; RGB565 1024x1024 13,300 -> 10,800; DXT1 1024x1024 53,700 -> 17,000, DXT5 88,100 -> 23,600; 640x480 read back:
   RGBA8 25,900 -> 2,000, RGB565 28,700 -> 5,100, half float 52,700 -> 33,700. No probe letter: the bytes are the same.
+- **Uniform streams, item 2 (2026-12-28).** `write_uniforms` copies the words that come from the constant buffer in a loop and works out only
+  the others; the coordinate and the vertex shader's streams are reused while no uniform of theirs, no variant and none of the state they read
+  has changed within the job (as on the Pi 4; `uniform_state` is shared now). `vc4uniforms` (`m10-2`) builds `draw_vc4.c` into a
+  program without a GPU: 60,000 checks against the old code, 15,690 of them reused streams; two mistakes put in on purpose fail it. The three
+  streams of a draw take 1,120 ns instead of 1,710, 470 when no vertex uniform changed (the Pi 4's CPU). The synchronous build writes
+  every stream both ways and logs `FAIL: a ... uniform stream` where they differ. Probe N: word by word at every draw.
 
 **Step 6, ETC1 and the prepare tags (both chips).**
 - **ETC1 kept as it is given**, 8 bytes for 4x4 texels, instead of decoded into RGBA8. Pi 4: as the hardware's ETC2 RGB8, of which ETC1

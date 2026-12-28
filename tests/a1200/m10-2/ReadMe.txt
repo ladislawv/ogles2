@@ -5,8 +5,8 @@ What this is
 ------------
 The library's loops for the CPU by themselves, compared with plain ones for
 every address, length and layout, and timed: block copies and clears,
-vertices and indices, texels; and the tiles of the Pi 3's textures, which run
-here on any card. They are the library's
+vertices and indices, texels; and the Pi 3's own: its textures' tiles and the
+uniform streams of its draws, which run here on any card. They are the library's
 own source files built into the tests, so no library is opened and no OpenGL ES
 used.
 
@@ -26,4 +26,5 @@ bin/memcheck         memcpy, memmove, memset, memcmp (ogles2/runtime.c)
 bin/convbench        vertex arrays and indices (ogles2/convert.c)
 bin/texelcheck       rows of texels (ogles2/texels.c)
 bin/vc4tile          the Pi 3's textures (ogles2/vc4/texture_vc4.c, vc4core/tiling.c)
+bin/vc4uniforms      the Pi 3's uniform streams (ogles2/vc4/draw_vc4.c)
 notes-template.txt   copied to results/notes.txt at the end

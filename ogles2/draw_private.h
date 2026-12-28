@@ -63,6 +63,23 @@ static inline void mark(struct OGLES2Context *ctx, int k)
     }
 }
 
+/* The state a backend's write_uniforms reads besides the constant buffers and the
+ * textures (the blend colour only in a fragment shader's): a new version
+ * when it changes. */
+static inline void uniform_state(struct OGLES2Context *ctx)
+{
+    const struct OGLES2State *s = &ctx->state;
+    ULONG u0 = (ULONG)ctx->viewport[2], u1 = (ULONG)ctx->viewport[3];
+    ULONG u2 = float_bits(s->depth_range[0]), u3 = float_bits(s->depth_range[1]);
+    ULONG u4 = float_bits(s->line_width), u5 = ctx->fb_flip;
+    ULONG u6 = (s->clip_origin == GL_UPPER_LEFT_EXT) | (s->clip_depth == GL_ZERO_TO_ONE_EXT) << 1;
+    ULONG *c = ctx->ustate;
+    if (c[0] != u0 || c[1] != u1 || c[2] != u2 || c[3] != u3 || c[4] != u4 || c[5] != u5 || c[6] != u6) {
+        c[0] = u0; c[1] = u1; c[2] = u2; c[3] = u3; c[4] = u4; c[5] = u5; c[6] = u6;
+        ctx->ustate_ver++;
+    }
+}
+
 /* Bytes per index. */
 static inline ULONG index_size(GLenum type)
 {

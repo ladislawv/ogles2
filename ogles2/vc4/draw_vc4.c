@@ -168,87 +168,158 @@ struct draw_info
     float vp_xs, vp_ys, vp_zs, vp_zo;
 };
 
-/* One stage's stream (one word more: the QPU reads ahead); its bus address, 0. */
-static ULONG write_uniforms(struct OGLES2Context *ctx, struct vc4_ctx *c, const struct draw_info *di,
-                            const struct OGLES2Variant *v)
+/* Entry k of variant v's recipe: the word its stream (at `bus`) has there. */
+static ULONG uniform_word(const struct OGLES2Context *ctx, const struct draw_info *di, const struct OGLES2Variant *v,
+                          ULONG k, ULONG bus)
 {
     int si = v->stage == OGLES2_VARIANT_FS ? 1 : 0;
     const struct OGLES2State *s = &ctx->state;
-    const ULONG *cb = di->p->cbuf[si];
-    UWORD ncb = di->p->image->cbuf_words[si];
-    ULONG bus, k;
-    UBYTE *u = claim(c, (v->nrecipe + 1) * 4UL, 4, &bus);
+    ULONG d = v->rdata[k], w, x = d & (OGLES2_MAX_STAGE_SAMPLERS - 1);
+    switch (v->rtype[k]) {
+    case VC4_U_CONSTANT: w = d; break;
+    case VC4_U_UNIFORM: w = d < di->p->image->cbuf_words[si] ? di->p->cbuf[si][d] : 0; break;
+    case VC4_U_VIEWPORT_X_SCALE: w = fbits(di->vp_xs); break;
+    case VC4_U_VIEWPORT_Y_SCALE: w = fbits(di->vp_ys); break;
+    case VC4_U_VIEWPORT_Z_OFFSET: w = fbits(di->vp_zo); break;
+    case VC4_U_VIEWPORT_Z_SCALE: w = fbits(di->vp_zs); break;
+    case VC4_U_TEXTURE_CONFIG_P0: { /* patch 0018: a plane in bits 16 and up; 0022: 4 to 7 the negatives' */
+        const ULONG *tp = di->sm->p[si][x];
+        ULONG pl = (d >> 16) & 7;
+        w = pl < 4 ? tp[0] + pl * tp[3] : tp[4] + (pl - 4) * tp[3];
+        break;
+    }
+    case VC4_U_TEXTURE_CONFIG_P1: w = di->sm->p[si][x][1]; break;
+    case VC4_U_TEXTURE_CONFIG_P2: /* BSLOD: an explicit LOD (Mesa's: the recipe's bit 16) */
+        w = di->sm->p[si][x][2] | ((d >> 16) & 1);
+        break;
+    case VC4_U_TEXTURE_FIRST_LEVEL: w = fbits((GLfloat)di->sm->first[si][x]); break;
+    case VC4_U_UBO0_ADDR: /* the array's offset in the buffer (Mesa's reloc: + data) */
+        w = di->ubo[si] + d;
+        break;
+    case VC4_U_BLEND_CONST_COLOR_X:
+    case VC4_U_BLEND_CONST_COLOR_Y:
+    case VC4_U_BLEND_CONST_COLOR_Z:
+    case VC4_U_BLEND_CONST_COLOR_W:
+        w = fbits(s->blend_color[v->rtype[k] - VC4_U_BLEND_CONST_COLOR_X]);
+        break;
+    case VC4_U_BLEND_CONST_COLOR_RGBA: { /* in the target's byte order (Mesa: its format swizzle) */
+        ULONG b[4], j;
+        for (j = 0; j < 4; j++)
+            b[j] = (ULONG)(s->blend_color[j] * 255.0f + 0.5f);
+        w = di->color_format == 1 ? b[2] | b[1] << 8 | b[0] << 16 | b[3] << 24
+          : di->color_format == 2 ? b[0] | b[1] << 8 | b[2] << 16
+                                  : b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24;
+        break;
+    }
+    case VC4_U_BLEND_CONST_COLOR_AAAA:
+        w = 0x01010101UL * (ULONG)(s->blend_color[3] * 255.0f + 0.5f);
+        break;
+    case VC4_U_STENCIL: w = d < 3 ? di->stencil[d] : 0; break;
+    case VC4_U_SAMPLE_MASK: {
+        ULONG m = 0xf;
+        if (ctx->job_msaa && (s->caps & OGLES2_CAP_SAMPLE_COVERAGE)) {
+            int n = (int)(s->sample_coverage_value * 4.0f + 0.5f);
+            m = (1UL << n) - 1;
+            if (s->sample_coverage_invert)
+                m = ~m & 0xf;
+        }
+        w = m;
+        break;
+    }
+    case VC4_U_UNIFORMS_ADDRESS: w = bus; break;
+    case VC4_U_TEXRECT_SCALE_X: w = fbits(1.0f / di->sm->emu[si][x][3]); break;
+    case VC4_U_TEXRECT_SCALE_Y: w = fbits(1.0f / di->sm->emu[si][x][4]); break;
+    case VC4_U_TEXTURE_LOD_BIAS:
+    case VC4_U_TEXTURE_MIN_LOD:
+    case VC4_U_TEXTURE_MAX_LOD:
+    case VC4_U_TEXTURE_WIDTH:
+    case VC4_U_TEXTURE_HEIGHT:
+        w = fbits(di->sm->emu[si][x][v->rtype[k] - VC4_U_TEXTURE_LOD_BIAS]);
+        break;
+    default: w = 0; break; /* MSAA textures, UBO 1, border colour: not in GLES2 */
+    }
+    return w;
+}
+
+#ifdef OGLES2_LOG_SYNC
+/* The test builds: a stream made or reused as below against its recipe. */
+static void check_stream(const struct OGLES2Context *ctx, const struct draw_info *di, const struct OGLES2Variant *v,
+                         const ULONG *u, ULONG bus, const char *how)
+{
+    static ULONG told;
+    ULONG k;
+    for (k = 0; k < v->nrecipe && told < 20; k++)
+        if (u[k] != vc4_le32(uniform_word(ctx, di, v, k, bus))) {
+            told++;
+            ogles2_log("FAIL: a %s uniform stream, stage %ld, word %ld of %ld (type %ld, 0x%08lx): 0x%08lx, not 0x%08lx",
+                       (ULONG)how, (ULONG)v->stage, k, (ULONG)v->nrecipe, v->rtype[k], v->rdata[k], vc4_le32(u[k]),
+                       uniform_word(ctx, di, v, k, bus));
+        }
+}
+#define CHECK_STREAM(v, u, bus, how) check_stream(ctx, di, v, u, bus, how)
+#else
+#define CHECK_STREAM(v, u, bus, how) ((void)0)
+#endif
+
+/* One stage's stream (one word more: the QPU reads ahead); its bus address, 0.
+ * Most of it is constant buffer words, which a copy in the GPU's byte order has
+ * ready: every entry is copied as one (the others from word 0), then the others
+ * are written over (the loader's lists, as the Pi 4's: 2026-12-28; until then
+ * each word went through the switch and its byte order's change). */
+static ULONG write_uniforms(struct OGLES2Context *ctx, struct vc4_ctx *c, const struct draw_info *di,
+                            const struct OGLES2Variant *v, ULONG **cpu)
+{
+    int si = v->stage == OGLES2_VARIANT_FS ? 1 : 0;
+    ULONG bus, k, i, n = v->nrecipe;
+    ULONG *u = (ULONG *)claim(c, (n + 1) * 4UL, 4, &bus);
+    const UWORD *special = 0;
     if (!u)
         return 0;
-    ctx->n_uwords += v->nrecipe;
-    for (k = 0; k < v->nrecipe; k++) {
-        ULONG d = v->rdata[k], w, x = d & (OGLES2_MAX_STAGE_SAMPLERS - 1);
-        switch (v->rtype[k]) {
-        case VC4_U_CONSTANT: w = d; break;
-        case VC4_U_UNIFORM: w = d < ncb ? cb[d] : 0; break;
-        case VC4_U_VIEWPORT_X_SCALE: w = fbits(di->vp_xs); break;
-        case VC4_U_VIEWPORT_Y_SCALE: w = fbits(di->vp_ys); break;
-        case VC4_U_VIEWPORT_Z_OFFSET: w = fbits(di->vp_zo); break;
-        case VC4_U_VIEWPORT_Z_SCALE: w = fbits(di->vp_zs); break;
-        case VC4_U_TEXTURE_CONFIG_P0: { /* patch 0018: a plane in bits 16 and up; 0022: 4 to 7 the negatives' */
-            const ULONG *tp = di->sm->p[si][x];
-            ULONG pl = (d >> 16) & 7;
-            w = pl < 4 ? tp[0] + pl * tp[3] : tp[4] + (pl - 4) * tp[3];
-            break;
-        }
-        case VC4_U_TEXTURE_CONFIG_P1: w = di->sm->p[si][x][1]; break;
-        case VC4_U_TEXTURE_CONFIG_P2: /* BSLOD: an explicit LOD (Mesa's: the recipe's bit 16) */
-            w = di->sm->p[si][x][2] | ((d >> 16) & 1);
-            break;
-        case VC4_U_TEXTURE_FIRST_LEVEL: w = fbits((GLfloat)di->sm->first[si][x]); break;
-        case VC4_U_UBO0_ADDR: /* the array's offset in the buffer (Mesa's reloc: + data) */
-            w = di->ubo[si] + d;
-            break;
-        case VC4_U_BLEND_CONST_COLOR_X:
-        case VC4_U_BLEND_CONST_COLOR_Y:
-        case VC4_U_BLEND_CONST_COLOR_Z:
-        case VC4_U_BLEND_CONST_COLOR_W:
-            w = fbits(s->blend_color[v->rtype[k] - VC4_U_BLEND_CONST_COLOR_X]);
-            break;
-        case VC4_U_BLEND_CONST_COLOR_RGBA: { /* in the target's byte order (Mesa: its format swizzle) */
-            ULONG b[4], j;
-            for (j = 0; j < 4; j++)
-                b[j] = (ULONG)(s->blend_color[j] * 255.0f + 0.5f);
-            w = di->color_format == 1 ? b[2] | b[1] << 8 | b[0] << 16 | b[3] << 24
-              : di->color_format == 2 ? b[0] | b[1] << 8 | b[2] << 16
-                                      : b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24;
-            break;
-        }
-        case VC4_U_BLEND_CONST_COLOR_AAAA:
-            w = 0x01010101UL * (ULONG)(s->blend_color[3] * 255.0f + 0.5f);
-            break;
-        case VC4_U_STENCIL: w = d < 3 ? di->stencil[d] : 0; break;
-        case VC4_U_SAMPLE_MASK: {
-            ULONG m = 0xf;
-            if (ctx->job_msaa && (s->caps & OGLES2_CAP_SAMPLE_COVERAGE)) {
-                int n = (int)(s->sample_coverage_value * 4.0f + 0.5f);
-                m = (1UL << n) - 1;
-                if (s->sample_coverage_invert)
-                    m = ~m & 0xf;
-            }
-            w = m;
-            break;
-        }
-        case VC4_U_UNIFORMS_ADDRESS: w = bus; break;
-        case VC4_U_TEXRECT_SCALE_X: w = fbits(1.0f / di->sm->emu[si][x][3]); break;
-        case VC4_U_TEXRECT_SCALE_Y: w = fbits(1.0f / di->sm->emu[si][x][4]); break;
-        case VC4_U_TEXTURE_LOD_BIAS:
-        case VC4_U_TEXTURE_MIN_LOD:
-        case VC4_U_TEXTURE_MAX_LOD:
-        case VC4_U_TEXTURE_WIDTH:
-        case VC4_U_TEXTURE_HEIGHT:
-            w = fbits(di->sm->emu[si][x][v->rtype[k] - VC4_U_TEXTURE_LOD_BIAS]);
-            break;
-        default: w = 0; break; /* MSAA textures, UBO 1, border colour: not in GLES2 */
-        }
-        vc4_put32(u + 4 * k, w);
+    ctx->n_uwords += n;
+    /* not the built-in image, which has no lists; nor one asking for more than there is */
+    if (v->uidx && VC4_PROG_C(v)->cbuf_need <= di->p->image->cbuf_words[si] &&
+        !(ctx->probe & OGLES2_PROBE_WHOLE_STREAMS)) {
+        const ULONG *cle = di->p->cbuf_le[si];
+        const UWORD *ui = v->uidx;
+        ULONG *dst = u;
+        for (k = n; k; k--)
+            *dst++ = cle[*ui++];
+        special = v->special;
+        n = v->nspecial;
     }
-    vc4_put32(u + 4 * k, 0);
+    for (k = 0; k < n; k++) {
+        i = special ? special[k] : k;
+        u[i] = vc4_le32(v->rtype[i] == VC4_U_CONSTANT ? v->rdata[i] : uniform_word(ctx, di, v, i, bus));
+    }
+    u[v->nrecipe] = 0;
+    *cpu = u;
+    CHECK_STREAM(v, u, bus, "new");
+    return bus;
+}
+
+/* The coordinate or vertex shader's stream (k 0 or 1): the one its last draw in
+ * this job wrote when nothing it reads has changed since (as draw_v3d.c's). */
+static ULONG vertex_uniforms(struct OGLES2Context *ctx, struct vc4_ctx *c, const struct draw_info *di, int k,
+                             const struct OGLES2Variant *v)
+{
+    struct OGLES2Program *p = (struct OGLES2Program *)di->p;
+    ULONG bus, *u;
+    if (p->us_var[k] == v && p->us_gen[k] == ogles2_job_gen && p->us_ctx[k] == ctx &&
+        p->us_cbuf_ver[k] == p->cbuf_ver[0] && p->us_state_ver[k] == ctx->ustate_ver &&
+        !(ctx->probe & OGLES2_PROBE_WHOLE_STREAMS)) {
+        CHECK_STREAM(v, p->us_cpu[k], p->us_addr[k], "reused");
+        return p->us_addr[k];
+    }
+    bus = write_uniforms(ctx, c, di, v, &u);
+    if (bus && v->no_textures) {
+        p->us_var[k] = v;
+        p->us_gen[k] = ogles2_job_gen;
+        p->us_ctx[k] = ctx;
+        p->us_cbuf_ver[k] = p->cbuf_ver[0];
+        p->us_state_ver[k] = ctx->ustate_ver;
+        p->us_addr[k] = bus;
+        p->us_cpu[k] = u;
+    }
     return bus;
 }
 
@@ -799,7 +870,7 @@ BOOL ogles2_vc4_draw(struct OGLES2Context *ctx, const struct OGLES2DrawCall *dc)
     struct attr_src src[16];
     const struct OGLES2Variant *cs, *vs, *fs;
     struct chosen ch;
-    ULONG code[3], unif[3], rec;
+    ULONG code[3], unif[3], rec, *ucpu;
     ULONG ib = 0, ilen = 0, imax = 0; /* the draw's 16-bit (or 8-bit) indices, shared by its passes */
     ULONG direct = 0;                 /* the element buffer's kept GPU copy, read in place (see below) */
     GLint vfirst = dc->first;         /* the vertices the arrays give: dc's, or from 0 with `direct` */
@@ -881,6 +952,7 @@ BOOL ogles2_vc4_draw(struct OGLES2Context *ctx, const struct OGLES2DrawCall *dc)
     /* gl_PointSize's flag in the keys: points (the variant search tries both) */
     if ((s->caps & OGLES2_CAP_STENCIL_TEST) && ctx->fb_stencil_bits)
         ogles2_vc4_stencil_words(s, di.stencil, &twoside, &full);
+    uniform_state(ctx);
     di.p = p;
     di.sm = &sm;
     di.vp_xs = (float)ctx->viewport[2] * 0.5f * 16.0f;
@@ -912,9 +984,9 @@ BOOL ogles2_vc4_draw(struct OGLES2Context *ctx, const struct OGLES2DrawCall *dc)
             if (!di.ubo[k] && ((k ? fs : vs)->uses_ubo || (!k && cs->uses_ubo)))
                 if (!ubo_copy(c, p, k, &di.ubo[k]))
                     goto nomem;
-        unif[0] = write_uniforms(ctx, c, &di, cs);
-        unif[1] = write_uniforms(ctx, c, &di, vs);
-        unif[2] = write_uniforms(ctx, c, &di, fs);
+        unif[0] = vertex_uniforms(ctx, c, &di, 0, cs);
+        unif[1] = vertex_uniforms(ctx, c, &di, 1, vs);
+        unif[2] = write_uniforms(ctx, c, &di, fs, &ucpu);
         if (!unif[0] || !unif[1] || !unif[2])
             goto nomem;
         mark(ctx, 3);
