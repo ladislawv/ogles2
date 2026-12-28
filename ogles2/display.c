@@ -793,7 +793,7 @@ static void sb_wait_all(struct OGLES2Display *d)
 }
 
 /* VideoCore.card's version string, for the log: the buffers flip without
- * cost only with its vertical blank interrupt (2.0). */
+ * cost only with its vertical blank interrupt (card_has_blank_irq). */
 static void log_card(void)
 {
     struct Library *l;
@@ -817,14 +817,53 @@ static void log_card(void)
                 break;
             }
     }
-    ogles2_log("display: the card: %s (screen buffers flip without busy-waiting from VideoCore.card 2.0 on)",
+    ogles2_log("display: the card: %s (screen buffers flip without busy-waiting from VideoCore.card 2.0 on, "
+               "or 1.20 for RGB2RTG)",
                (ULONG)(l ? (id[0] ? id : "VideoCore.card, no version string") : "not VideoCore.card"));
 }
 
-/* Do flips sleep? VideoCore.card from 2.0 on (by its version string: its
- * lib_Version is 1.0 in every version) and the gic400.library, 1.3 or later
- * and open, that its interrupt comes through on the Pi 4. Not seen here:
- * the monitor's tooltype Interrupt=No, which has it busy-wait as before. */
+/* A decimal number at *s, which moves behind it; -1: none there. */
+static int card_number(const char **s)
+{
+    int n = -1;
+    while (**s >= '0' && **s <= '9' && n < 1000)
+        n = (n < 0 ? 0 : n * 10) + *(*s)++ - '0';
+    return n;
+}
+
+/* Has the VideoCore.card of this version string the vertical blank
+ * interrupt? "VideoCore 2.0 (...)" and later; RGB2RTG's own card, made from
+ * 1.5 and numbered on from there, since "VideoCore 1.20 for RGB2RTG (...)". */
+static BOOL card_has_blank_irq(const char *id)
+{
+    static const char name[] = "VideoCore ", fork[] = " for RGB2RTG";
+    int i, k, major, minor = 0;
+    for (i = 0; i < 32 && id[i]; i++) {
+        const char *s = id + i;
+        for (k = 0; name[k] && s[k] == name[k]; k++)
+            ;
+        if (name[k])
+            continue;
+        s += k;
+        major = card_number(&s);
+        if (*s == '.') {
+            s++;
+            minor = card_number(&s);
+        }
+        if (major != 1)
+            return major >= 2;
+        for (k = 0; fork[k] && s[k] == fork[k]; k++)
+            ;
+        return !fork[k] && minor >= 20;
+    }
+    return FALSE;
+}
+
+/* Do flips sleep? A VideoCore.card with the vertical blank interrupt (by its
+ * version string: its lib_Version is 1.0 in every version) and the
+ * gic400.library, 1.3 or later and open, that its interrupt comes through on
+ * the Pi 4. Not seen here: the monitor's tooltype Interrupt=No (RGB2RTG's:
+ * VC6_VBLANK_INT=No), which has it busy-wait as before. */
 static BOOL card_flips_asleep(void)
 {
     struct Library *l, *g;
@@ -832,20 +871,8 @@ static BOOL card_flips_asleep(void)
     Forbid();
     l = (struct Library *)FindName(&SysBase->LibList, (STRPTR) "VideoCore.card");
     g = (struct Library *)FindName(&SysBase->LibList, (STRPTR) "gic400.library");
-    if (l && l->lib_IdString && g && g->lib_OpenCnt && (g->lib_Version > 1 || (g->lib_Version == 1 && g->lib_Revision >= 3))) {
-        static const char name[] = "VideoCore ";
-        const char *s = (const char *)l->lib_IdString;
-        int i, k;
-        for (i = 0; i < 32 && s[i]; i++) {
-            for (k = 0; name[k] && s[i + k] == name[k]; k++)
-                ;
-            if (!name[k]) { /* the major version: 2 to 9, or two digits */
-                char a = s[i + k], b = a ? s[i + k + 1] : 0;
-                ok = a >= '1' && a <= '9' && (a >= '2' || (b >= '0' && b <= '9'));
-                break;
-            }
-        }
-    }
+    if (l && l->lib_IdString && g && g->lib_OpenCnt && (g->lib_Version > 1 || (g->lib_Version == 1 && g->lib_Revision >= 3)))
+        ok = card_has_blank_irq((const char *)l->lib_IdString);
     Permit();
     return ok;
 }
@@ -1394,7 +1421,7 @@ static void auto_start(struct OGLES2Display *d)
     if (!ogles2_backend->render_done)
         why = "not on this GPU";
     else if (!card_flips_asleep())
-        why = "VideoCore.card 2.0 and gic400.library 1.3 needed, or later ones";
+        why = "VideoCore.card 2.0 (or 1.20 for RGB2RTG) and gic400.library 1.3 needed, or later ones";
     else {
         flip_task_start(d);
         if (!d->fl_task)

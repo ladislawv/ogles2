@@ -131,8 +131,9 @@ ogles2.library/--background--                   ogles2.library/--background--
                        frames are enough, but not those in which a program
                        loads (makes textures or shaders, or takes over
                        0.1 s). Three hold a program to the display's
-                       rate. Pi 4 with VideoCore.card 2.0 and
-                       gic400.library 1.3 or later; elsewhere auto is 1.
+                       rate. Pi 4 with VideoCore.card 2.0 or later
+                       (RGB2RTG's: 1.20 or later) and gic400.library 1.3
+                       or later; elsewhere auto is 1, and the log says why.
                        Not with the monitor's tooltype Interrupt=No.
        OGLES2/LogFile  the log's file (default T:ogles2.log). OGLES2Log
                        (C/) writes the buffered log while a program runs.
