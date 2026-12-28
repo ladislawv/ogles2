@@ -438,7 +438,7 @@ static void buffer_data(struct OGLES2Context *ctx, GLenum target, GLsizeiptr siz
         changed_all(b);
         return;
     }
-    if (size && !(shadow = AllocVec((ULONG)size, MEMF_ANY | MEMF_CLEAR))) {
+    if (size && !(shadow = data ? AllocVec((ULONG)size, MEMF_ANY) : ogles2_alloc_clear((ULONG)size))) {
         ogles2_error(ctx, GL_OUT_OF_MEMORY);
         return;
     }
@@ -746,7 +746,7 @@ ULONG ogles2_buffer_index_copy(struct OGLES2Context *ctx, struct OGLES2Buffer *b
         drop_copy(ctx, victim);
     }
     c = victim;
-    if (ogles2_mem_alloc(&c->mem, (b->size & ~1UL) + 4) < 0) {
+    if (ogles2_mem_alloc_dirty(&c->mem, (b->size & ~1UL) + 4) < 0) { /* written whole below */
         memset(c, 0, sizeof(*c));
         return 0;
     }
@@ -821,7 +821,7 @@ ULONG ogles2_buffer_copy(struct OGLES2Context *ctx, struct OGLES2Buffer *b, ULON
     n = (b->size - phase - elem_bytes) / src_stride + 1;
     c = victim;
     c->dst_stride = (elem_bytes + 3) & ~3UL;
-    if (ogles2_mem_alloc(&c->mem, c->dst_stride * n) < 0) {
+    if (ogles2_mem_alloc_dirty(&c->mem, c->dst_stride * n) < 0) { /* written whole below */
         memset(c, 0, sizeof(*c));
         return 0;
     }

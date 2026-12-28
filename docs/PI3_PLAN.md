@@ -2756,6 +2756,15 @@ Done, each with its figures on the Pi 4 card:
   `draw_client_arrays` 8.22 -> 7.05, `frame_mix` 792 -> 821 frames a second; the first draw of a mesh with 16-bit arrays (`meshfirst`,
   "short") about half. m10-1, m2-4, m4-1, m5-1, m6-6 and m7-5 pass, m2-5's pictures are identical. The Pi 3's side is compiled and its loops
   are the tested ones; its draws are step 9's.
+- **No clearing before a full write, done (2026-12-28).** A buffer's data given with `glBufferData`, a texture's with `glTexImage2D` and the
+  GPU copies of vertices and indices are written over fresh memory (`mem_alloc`'s `clear`, both backends); what must be zero is cleared by
+  the library's `memset`, not exec's `MEMF_CLEAR`, which takes five times as long on Emu68 (ogles3's measurement). `ogles2-perf-1-20261228-155833`: a mesh of
+  16,000 vertices loads in 285 us instead of 944, its first draw 466 instead of 1,204; RGBA8 1024x1024 loads in 6.6 ms instead of
+  12.3, its first draw 6.6 instead of 12.6; BC1 0.29 instead of 1.02; the texture calls 11 to 60 % less; `draw_*` as before. m1-5, m10-1,
+  m2-4, m4-1, m5-1, m6-6, m6-8, m6-10, m7-4 and m7-5 pass, m2-5's pictures are identical.
+  - m1-5's `m1_clear` failed once in four runs, and showed a weak place of the test: it reads a full screen's pixels, which the GPU writes past
+    the CPU's cache and nobody invalidates there (only the display reads them). With fewer clears the cache keeps old lines longer. The test
+    invalidates them now.
 
 **Step 4, textures on the Pi 4.** `v3dcore/hw/v3d_hw.c` and `v3d_texture.c` of `32282d7` and `c90974b`, with the calls in
 `texture.c` and `v3d/texture_v3d.c`. The files differ little from ogles3's (315 and 170 changed lines, nearly all of them these

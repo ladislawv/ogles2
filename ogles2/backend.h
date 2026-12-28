@@ -131,10 +131,11 @@ struct OGLES2Backend
     struct V3DContext *(*context_new)(UWORD w, UWORD h, int depth_bits, BOOL msaa);
     BOOL (*context_resize)(struct V3DContext *v, UWORD w, UWORD h);
     void (*context_free)(struct V3DContext *v);
-    /* GPU memory, zeroed, in a block the GPU reaches; 0 or -1 (out of
-     * memory). Freeing a block a job may still read waits for the job
+    /* GPU memory in a block the GPU reaches, zeroed with `clear` (without:
+     * the caller writes all of it that is read); 0 or -1 (out of memory).
+     * Freeing a block a job may still read waits for the job
      * (ogles2_share_defer_free, the frame's own list); this frees now. */
-    int (*mem_alloc)(struct v3d_mem *m, ULONG size);
+    int (*mem_alloc)(struct v3d_mem *m, ULONG size, BOOL clear);
     void (*mem_free)(struct v3d_mem *m);
     void (*mem_free_after)(struct OGLES2Context *user, struct v3d_mem *m); /* after user's job renders */
     /* Jobs (job.c's order): begin the lists (tg: a framebuffer object's
@@ -240,7 +241,8 @@ struct OGLES2Backend
  * long, the most any backend has: the internal programs use the last two). */
 #define OGLES2_GL_VERTEX_ATTRIBS ((GLuint)ogles2_backend->caps->max_vertex_attribs)
 
-#define ogles2_mem_alloc(m, size) (ogles2_backend->mem_alloc((m), (size)))
+#define ogles2_mem_alloc(m, size) (ogles2_backend->mem_alloc((m), (size), TRUE))
+#define ogles2_mem_alloc_dirty(m, size) (ogles2_backend->mem_alloc((m), (size), FALSE))
 #define ogles2_mem_free(m) (ogles2_backend->mem_free(m))
 
 /* The control-list generation (see the top). */

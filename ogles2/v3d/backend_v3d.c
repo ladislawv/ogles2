@@ -42,9 +42,10 @@ static const struct OGLES2Caps caps = {
     15.0f, /* LOD bias */
 };
 
-static int mem_alloc(struct v3d_mem *m, ULONG size)
+static int mem_alloc(struct v3d_mem *m, ULONG size, BOOL clear)
 {
-    return v3d_mem_alloc(ogles2_device(), m, (unsigned)size);
+    return clear ? v3d_mem_alloc(ogles2_device(), m, (unsigned)size)
+                 : v3d_mem_alloc_dirty(ogles2_device(), m, (unsigned)size);
 }
 
 static void mem_free(struct v3d_mem *m)

@@ -9,13 +9,23 @@
 
 #include <string.h>
 
-int vc4_mem_alloc(struct vc4_mem *m, uint32_t size)
+static int mem_alloc(struct vc4_mem *m, uint32_t size, int clear)
 {
-    if (vc4_os_alloc(size, m) < 0) {
+    if (vc4_os_alloc(size, m, clear) < 0) {
         vc4_os_log("out of GPU memory (%u bytes)", size);
         return -1;
     }
     return 0;
+}
+
+int vc4_mem_alloc(struct vc4_mem *m, uint32_t size)
+{
+    return mem_alloc(m, size, 1);
+}
+
+int vc4_mem_alloc_dirty(struct vc4_mem *m, uint32_t size)
+{
+    return mem_alloc(m, size, 0);
 }
 
 void vc4_mem_free(struct vc4_mem *m)

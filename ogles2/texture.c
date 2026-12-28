@@ -962,7 +962,8 @@ static BOOL raw16_keep(struct OGLES2Face *f, int l, const UBYTE *src, ULONG row,
     int j;
     if (!f->raw16[l]) {
         BOOL part = x || y || w != f->w[l] || h != f->h[l], blank = (f->blank & (1UL << l)) != 0;
-        if (!(f->raw16[l] = AllocVec((ULONG)f->w[l] * f->h[l] * 2 + 4, MEMF_ANY | (part && blank ? MEMF_CLEAR : 0))))
+        ULONG bytes = (ULONG)f->w[l] * f->h[l] * 2 + 4;
+        if (!(f->raw16[l] = part && blank ? ogles2_alloc_clear(bytes) : AllocVec(bytes, MEMF_ANY)))
             return FALSE;
         if (part && !blank)
             raw16_pack_box(f, l, 0, 0, f->w[l], f->h[l]);
@@ -1347,7 +1348,7 @@ struct OGLES2Texture *ogles2_texture_hidden(struct OGLES2Context *ctx, UWORD w, 
         return 0;
     init_object(t, 0, GL_TEXTURE_2D);
     t->min_filter = GL_NEAREST;
-    t->f[0].shadow[0] = AllocVec((ULONG)w * h * 4 + 4, MEMF_ANY | MEMF_CLEAR);
+    t->f[0].shadow[0] = ogles2_alloc_clear((ULONG)w * h * 4 + 4);
     t->f[0].w[0] = w;
     t->f[0].h[0] = h;
     t->f[0].format[0] = format;
@@ -1565,7 +1566,9 @@ static void tex_image(struct OGLES2Context *ctx, GLenum target, GLint level, GLi
     before_change_ex(ctx, ts, t, FALSE); /* the level replaced, not read */
     cb = copy_bytes(class_of(format, type));
     direct = width && height && pixels && packed16(ctx, format, type);
-    img = width && height ? AllocVec((ULONG)width * height * cb, MEMF_ANY | (direct ? 0 : MEMF_CLEAR)) : 0;
+    /* cleared only without texels: convert() writes all of it, or raw16_keep() has the texels */
+    img = !width || !height ? 0 : pixels ? AllocVec((ULONG)width * height * cb, MEMF_ANY)
+                                         : ogles2_alloc_clear((ULONG)width * height * cb);
     if (width && height && !img) {
         ogles2_error(ctx, GL_OUT_OF_MEMORY);
         return;
@@ -1737,7 +1740,7 @@ static UBYTE *read_region(struct OGLES2Context *ctx, GLint x, GLint y, GLsizei w
 {
     ULONG n = (ULONG)width * height, i;
     int c = base_components(format);
-    UBYTE *rgba = AllocVec(n * 4 + 1, MEMF_ANY | MEMF_CLEAR), *out;
+    UBYTE *rgba = ogles2_alloc_clear(n * 4 + 1), *out;
     UBYTE pack = ctx->pack_alignment;
     if (!rgba)
         return 0;
@@ -1896,7 +1899,7 @@ static void dxt_image(struct OGLES2Context *ctx, struct OGLES2TexState *ts, GLen
     if (!(t = image_texture(ctx, ts, target, level, &k)))
         return;
     before_change(ctx, ts, t);
-    img = bytes ? AllocVec(bytes, MEMF_ANY | MEMF_CLEAR) : 0;
+    img = !bytes ? 0 : data ? AllocVec(bytes, MEMF_ANY) : ogles2_alloc_clear(bytes);
     if (bytes && !img) {
         ogles2_error(ctx, GL_OUT_OF_MEMORY);
         return;
@@ -1936,7 +1939,8 @@ void ogles2_glCompressedTexImage2D(struct OGLES2Context *ctx, GLenum target, GLi
         dxt_image(ctx, ts, target, level, internalformat, width, height, (ULONG)imageSize, data);
         return;
     }
-    img = width && height ? AllocVec((ULONG)width * height * 4, MEMF_ANY | MEMF_CLEAR) : 0;
+    img = !width || !height ? 0 : data ? AllocVec((ULONG)width * height * 4, MEMF_ANY)
+                                       : ogles2_alloc_clear((ULONG)width * height * 4);
     if (width && height && !img) {
         ogles2_error(ctx, GL_OUT_OF_MEMORY);
         return;

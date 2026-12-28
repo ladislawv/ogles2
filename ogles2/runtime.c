@@ -4,6 +4,8 @@
  * memcpy/memset for structure copies and clears.
  */
 #include <stddef.h>
+#include <exec/memory.h>
+#include <proto/exec.h>
 
 /* memcpy, memset and memcmp move long words while both addresses are
  * long-aligned: Emu68 runs about one 68k instruction in 3-5 ns, so a byte
@@ -104,6 +106,14 @@ void *memset(void *dst, int c, size_t n)
     while (n--)
         *d++ = (unsigned char)c;
     return dst;
+}
+
+APTR ogles2_alloc_clear(ULONG bytes)
+{
+    APTR p = AllocVec(bytes, MEMF_ANY);
+    if (p)
+        memset(p, 0, bytes);
+    return p;
 }
 
 int memcmp(const void *a, const void *b, size_t n)

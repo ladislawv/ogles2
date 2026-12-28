@@ -101,7 +101,8 @@ struct vc4_mem
     uint32_t handle; /* the OS layer's */
 };
 
-int vc4_mem_alloc(struct vc4_mem *m, uint32_t size);
+int vc4_mem_alloc(struct vc4_mem *m, uint32_t size); /* zeros (AmigaOS) */
+int vc4_mem_alloc_dirty(struct vc4_mem *m, uint32_t size); /* not cleared: the caller writes all that is read */
 void vc4_mem_free(struct vc4_mem *m);
 /* Fills with a 32-bit pattern (len a multiple of 4). */
 void vc4_mem_fill(struct vc4_mem *m, uint32_t off, uint32_t len, uint32_t pattern);

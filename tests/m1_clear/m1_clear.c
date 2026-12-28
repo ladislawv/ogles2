@@ -78,10 +78,28 @@ static int near(ULONG a, ULONG b)
     return 1;
 }
 
+/* The GPU writes a full screen's buffers past the CPU's caches and the
+ * library leaves it at that (only the display reads them:
+ * ogles2/display.c, ogles2_display_dma): the CPU may still have a buffer's
+ * lines from before (2026-12-28: 999999, the new screen's grey, in the
+ * second buffer). Emu68's call writes out what the CPU changed itself. */
+static void fresh(struct readback *r)
+{
+    ULONG bprow = 0, base = 0, len;
+    APTR lock = LockBitMapTags(r->rp->BitMap, LBMI_BYTESPERROW, (ULONG)&bprow, LBMI_BASEADDRESS, (ULONG)&base,
+                               TAG_DONE);
+    if (!lock)
+        return;
+    len = bprow * (ULONG)(r->y0 + r->h);
+    CachePostDMA((APTR)base, &len, 0);
+    UnLockBitMap(lock);
+}
+
 /* Centre and four corners must all show colour want. */
 static int shows(struct readback *r, ULONG want, ULONG *got)
 {
     int px[5], py[5], i;
+    fresh(r);
     px[0] = r->w / 2;  py[0] = r->h / 2;
     px[1] = 0;         py[1] = 0;
     px[2] = r->w - 1;  py[2] = 0;
@@ -98,6 +116,7 @@ static int shows(struct readback *r, ULONG want, ULONG *got)
 /* The shown pixel at x, y of GL's coordinates (0,0 the bottom-left). */
 static ULONG shown_at(struct readback *r, int x, int y)
 {
+    fresh(r);
     return ReadRGBPixel(r->rp, (UWORD)(r->x0 + x), (UWORD)(r->y0 + r->h - 1 - y)) & 0xFFFFFF;
 }
 

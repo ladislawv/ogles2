@@ -148,10 +148,10 @@ static struct SignalSemaphore *lock(void)
 
 /* ---- GPU memory: vc4core's blocks as the front end's struct v3d_mem ---- */
 
-static int mem_alloc(struct v3d_mem *m, ULONG size)
+static int mem_alloc(struct v3d_mem *m, ULONG size, BOOL clear)
 {
     struct vc4_mem b;
-    if (vc4_mem_alloc(&b, size) < 0)
+    if ((clear ? vc4_mem_alloc(&b, size) : vc4_mem_alloc_dirty(&b, size)) < 0)
         return -1;
     m->size = b.size;
     m->handle = b.handle;

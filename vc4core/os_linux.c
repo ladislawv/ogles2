@@ -105,12 +105,13 @@ volatile uint32_t *vc4_os_regs(void)
     return regs;
 }
 
-int vc4_os_alloc(uint32_t size, struct vc4_mem *m)
+int vc4_os_alloc(uint32_t size, struct vc4_mem *m, int clear)
 {
     uint32_t v[3];
     void *p;
     memset(m, 0, sizeof(*m));
     size = (size + 4095) & ~4095u;
+    (void)clear; /* never cleared here: the tests write what they read */
     v[0] = size;
     v[1] = 4096;
     v[2] = MEM_FLAG_DIRECT;

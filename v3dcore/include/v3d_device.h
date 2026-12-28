@@ -48,6 +48,7 @@ typedef struct V3DDevice {
 int  v3d_init(V3DDevice* device);
 void v3d_free(V3DDevice* device);
 int  v3d_mem_alloc(V3DDevice* device, v3d_mem* m, unsigned size);
+int  v3d_mem_alloc_dirty(V3DDevice* device, v3d_mem* m, unsigned size); /* ogles2: not cleared (v3d_mem_allocvec.c) */
 void v3d_mem_free(V3DDevice* device, v3d_mem* m);
 /* ogles2: reset the V3D core (v3d_device.c); 0 if it answers afterwards. */
 int  v3d_gpu_reset(V3DDevice* device);

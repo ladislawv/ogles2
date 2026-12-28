@@ -898,6 +898,8 @@ const struct OGLES2Texture *ogles2_fbo_color_texture(const struct OGLES2Framebuf
 BOOL ogles2_texture_state(struct OGLES2Context *ctx, int unit, int kind, ULONG *tex_state,
                           ULONG *sampler_state);
 ULONG ogles2_format(char *buf, ULONG size, const char *fmt, ...); /* log.c: RawDoFmt, bounded */
+/* runtime.c: AllocVec, cleared (exec's MEMF_CLEAR takes five times as long) */
+APTR ogles2_alloc_clear(ULONG bytes);
 /* compiler.c: the on-target shader compiler (plan 8.4) */
 BOOL ogles2_cache_assigned(void);   /* OGLES2Cache: exists */
 #define OGLES2_CACHE_DIR 32 /* room for ogles2_cache_dir's drawer */

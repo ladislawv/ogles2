@@ -38,6 +38,7 @@
 #include <exec/execbase.h>
 #include <exec/memory.h>
 #include <proto/exec.h>
+#include <string.h>
 
 #include "../include/v3d_device.h"
 #include "v3d_debug.h"
@@ -60,7 +61,7 @@ void v3d_mem_free(V3DDevice* device, v3d_mem* m)
     m->hostptr = 0;
 }
 
-int v3d_mem_alloc(V3DDevice* device, v3d_mem* m, unsigned size)
+static int mem_alloc(V3DDevice* device, v3d_mem* m, unsigned size, int clear)
 {
     struct ExecBase* const SysBase = device->sysbase;
     APTR raw;
@@ -71,14 +72,15 @@ int v3d_mem_alloc(V3DDevice* device, v3d_mem* m, unsigned size)
     m->busaddr = 0;
     m->hostptr = 0;
 
-    /* MEMF_CLEAR makes AllocVec zero the whole block, at the source,
-     * instead of relying on every v3d_mem_alloc caller to remember its own
-     * memset. */
+    /* The whole block zeroed here, at the source, instead of relying on every
+     * v3d_mem_alloc caller to remember its own memset. Not by MEMF_CLEAR:
+     * exec takes 1.10 ns a byte on Emu68, memset 0.2 (ogles3's
+     * tests/perf/apibench, alloc1M_*). */
     /* ogles2: MEMF_FAST (plan 7.3) -- without it a short supply of fast RAM
      * could hand out chip RAM, which the GPU cannot reach -- and a block the
      * device's range check rejects is given back: a GL_OUT_OF_MEMORY is
      * better than a GPU reading or writing the wrong memory. */
-    raw = AllocVec(size + V3D_ALLOCVEC_ALIGN, MEMF_PUBLIC | MEMF_FAST | MEMF_REVERSE | MEMF_CLEAR);
+    raw = AllocVec(size + V3D_ALLOCVEC_ALIGN, MEMF_PUBLIC | MEMF_FAST | MEMF_REVERSE);
     if (!raw)
     {
         D(("Failed to AllocVec %lu bytes (allocvec test)\n", size));
@@ -91,6 +93,9 @@ int v3d_mem_alloc(V3DDevice* device, v3d_mem* m, unsigned size)
         return -1;
     }
 
+    if (clear)
+        memset(raw, 0, size + V3D_ALLOCVEC_ALIGN);
+
     aligned = ((ULONG)raw + V3D_ALLOCVEC_ALIGN - 1) & ~(V3D_ALLOCVEC_ALIGN - 1);
 
     m->size = size;
@@ -101,4 +106,16 @@ int v3d_mem_alloc(V3DDevice* device, v3d_mem* m, unsigned size)
     device->BytesAllocated += m->size;
     D(("AllocVec'd %lu bytes, raw = %lx aligned = %lx\n", size, (ULONG)raw, aligned));
     return 0;
+}
+
+int v3d_mem_alloc(V3DDevice* device, v3d_mem* m, unsigned size)
+{
+    return mem_alloc(device, m, size, 1);
+}
+
+/* ogles2: v3d_mem_alloc without the zeros, for a caller that writes all of
+ * it that is read. */
+int v3d_mem_alloc_dirty(V3DDevice* device, v3d_mem* m, unsigned size)
+{
+    return mem_alloc(device, m, size, 0);
 }

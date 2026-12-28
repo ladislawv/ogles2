@@ -359,13 +359,13 @@ volatile uint32_t *vc4_os_regs(void)
 
 /* ---- GPU memory: fast RAM, 4 KB aligned ---- */
 
-int vc4_os_alloc(uint32_t size, struct vc4_mem *m)
+int vc4_os_alloc(uint32_t size, struct vc4_mem *m, int clear)
 {
     APTR block;
     ULONG at;
     memset(m, 0, sizeof(*m));
     size = (size + 4095) & ~4095u;
-    if (!(block = AllocVec(size + 4096, MEMF_FAST | MEMF_PUBLIC | MEMF_CLEAR)))
+    if (!(block = AllocVec(size + 4096, MEMF_FAST | MEMF_PUBLIC)))
         return -1;
     at = ((ULONG)block + 4095) & ~4095u;
     if (!vc4_os_gpu_reachable(at, size)) {
@@ -377,7 +377,9 @@ int vc4_os_alloc(uint32_t size, struct vc4_mem *m)
     m->bus = bus_of((void *)at);
     m->size = size;
     m->handle = (uint32_t)block;
-    vc4_os_flush(m->cpu, size); /* the allocator's zeros out of the cache now */
+    if (clear) /* not by MEMF_CLEAR: exec's loop is five times slower on Emu68 than memset (v3d_mem_allocvec.c) */
+        memset(m->cpu, 0, size);
+    vc4_os_flush(m->cpu, size); /* the zeros, or what lay there, out of the cache now */
     return 0;
 }
 
