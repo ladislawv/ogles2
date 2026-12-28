@@ -103,6 +103,7 @@ struct OGLES2Context *ogles2_aglCreateContext2(ULONG *errcode, struct TagItem *t
 
     if (!state_only) {
         int v3d_depth;
+        BOOL decode_etc1 = FALSE; /* E: the Pi 3 decodes ETC1 into RGB8, as until 1.5-beta3 */
         char var[16];
         if (GetVar((STRPTR) "OGLES2/Probe", (STRPTR)var, sizeof(var), GVF_GLOBAL_ONLY) > 0) {
             const char *p;
@@ -135,6 +136,8 @@ struct OGLES2Context *ogles2_aglCreateContext2(ULONG *errcode, struct TagItem *t
                     ctx->probe |= OGLES2_PROBE_NO_MS_SAVE;
                 else if (*p == 'N')
                     ctx->probe |= OGLES2_PROBE_WHOLE_STREAMS;
+                else if (*p == 'E')
+                    decode_etc1 = TRUE;
                 else if (*p == 'W')
                     ctx->probe |= OGLES2_PROBE_DRAW_TIME;
             }
@@ -155,6 +158,7 @@ struct OGLES2Context *ogles2_aglCreateContext2(ULONG *errcode, struct TagItem *t
                                        : "OUTSIDE the GPU-visible RAM"));
             }
         }
+        ogles2_tex_decode_etc1 = decode_etc1;
         if (!ogles2_display_open(&ctx->display, tags, &why))
             goto fail_ctx;
         ctx->width = ctx->display.width;

@@ -115,9 +115,9 @@ static inline GLint round_param(GLfloat f)
  *  - DEPTH16, DEPTH24: the stored depth word as a ULONG (OES_depth_texture:
  *    16 bits; or 24 bits << 8 with the stencil in the low byte, which is
  *    also OES_packed_depth_stencil's UNSIGNED_INT_24_8 layout);
- *  - BLOCKS: S3TC's 4x4 blocks as given, rows of ceil(w/4) blocks (M7,
- *    docs/M7_EXTENSIONS_PLAN.md step 3), stored as they are: the TMU
- *    decodes them.
+ *  - BLOCKS: S3TC's and ETC1's 4x4 blocks as given, rows of ceil(w/4) blocks
+ *    (M7, docs/M7_EXTENSIONS_PLAN.md step 3; ETC1 since 2026-12-28), stored as
+ *    they are: the TMU decodes them (the Pi 3's ETC1 only: vc4/texture_vc4.c).
  * The levels of a texture must be of level 0's class to be sampled. */
 #define CLASS_RGBA8   0
 #define CLASS_FLOAT   1
@@ -125,13 +125,19 @@ static inline GLint round_param(GLfloat f)
 #define CLASS_DEPTH24 3
 #define CLASS_BLOCKS  4
 
+#ifndef GL_ETC1_RGB8_OES
+#define GL_ETC1_RGB8_OES 0x8D64
+#endif
+
 /* EXT_texture_compression_dxt1, EXT_texture_compression_s3tc and ANGLE's
- * dxt3/dxt5 (the same enums): a block's bytes, 0 for another format. */
-static inline ULONG dxt_block_bytes(GLenum format)
+ * dxt3/dxt5 (the same enums), OES_compressed_ETC1_RGB8_texture: a block's
+ * bytes, 0 for another format. */
+static inline ULONG block_bytes(GLenum format)
 {
     switch (format) {
     case GL_COMPRESSED_RGB_S3TC_DXT1_EXT:
     case GL_COMPRESSED_RGBA_S3TC_DXT1_EXT:
+    case GL_ETC1_RGB8_OES:
         return 8;
     case GL_COMPRESSED_RGBA_S3TC_DXT3_EXT:
     case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT:
@@ -149,7 +155,7 @@ static inline ULONG blocks4(ULONG texels)
 
 static inline int class_of(GLenum format, GLenum type)
 {
-    if (dxt_block_bytes(format))
+    if (block_bytes(format))
         return CLASS_BLOCKS;
     if (type == GL_FLOAT || type == GL_HALF_FLOAT_OES)
         return CLASS_FLOAT;

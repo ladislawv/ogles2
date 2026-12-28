@@ -36,7 +36,6 @@
 #include "backend.h"
 #include "texture_private.h"
 #include "texels.h"
-#include "etc1.h"
 
 
 #define MAX_SIZE   ((int)ogles2_backend->caps->max_texture_size) /* the backend's (backend.h) */
@@ -85,6 +84,7 @@ static void rect_defaults(struct OGLES2Texture *t)
 }
 
 BOOL ogles2_tex_cpu_uploads; /* probe U of the context last seen here (a test switch): the backend's TFU uploads */
+BOOL ogles2_tex_decode_etc1; /* probe E of the context last made: the Pi 3's ETC1 (context.c) */
 
 static struct OGLES2TexState *ts_get(struct OGLES2Context *ctx)
 {
@@ -1935,20 +1935,16 @@ void ogles2_glCopyTexSubImage2D(struct OGLES2Context *ctx, GLenum target, GLint 
 }
 
 /* ---- compressed textures ----
- * OES_compressed_ETC1_RGB8_texture: decoded into the RGBA8 storage (etc1.c)
- * and stored as glTexImage2D does; the level then keeps the ETC1 format,
- * which no TexSubImage may change.
- * S3TC (DXT1, DXT3, DXT5; M7 step 3): kept as given, in RAM and on the GPU,
- * which samples BC1-BC3 itself. glCompressedTexSubImage2D replaces whole
- * blocks; glTexSubImage2D, glCopyTexSubImage2D (another format: refused by
+ * S3TC (DXT1, DXT3, DXT5; M7 step 3) and OES_compressed_ETC1_RGB8_texture
+ * (decoded into RGBA8 until 2026-12-28): kept as given, in RAM and on the GPU,
+ * which samples them itself (the Pi 3 ETC1 only: its backend decodes S3TC).
+ * glCompressedTexSubImage2D replaces whole blocks of S3TC, nothing of ETC1;
+ * glTexSubImage2D, glCopyTexSubImage2D (another format: refused by
  * glTexSubImage2D) and glGenerateMipmap give GL_INVALID_OPERATION, and a
  * framebuffer object cannot draw into one (not colour-renderable). */
-#ifndef GL_ETC1_RGB8_OES
-#define GL_ETC1_RGB8_OES 0x8D64
-#endif
 
-/* Level `level` of an S3TC texture: `bytes` of blocks (data 0: zeros). */
-static void dxt_image(struct OGLES2Context *ctx, struct OGLES2TexState *ts, GLenum target, GLint level,
+/* Level `level` of a compressed texture: `bytes` of blocks (data 0: zeros). */
+static void block_image(struct OGLES2Context *ctx, struct OGLES2TexState *ts, GLenum target, GLint level,
                       GLenum format, GLsizei width, GLsizei height, ULONG bytes, const void *data)
 {
     struct OGLES2Texture *t;
@@ -1976,50 +1972,23 @@ void ogles2_glCompressedTexImage2D(struct OGLES2Context *ctx, GLenum target, GLi
                                    GLsizei imageSize, const void *data)
 {
     struct OGLES2TexState *ts;
-    struct OGLES2Texture *t;
-    ULONG bw, bh, bs;
-    UBYTE *img, unpack;
+    ULONG bs;
     if (!ogles2_context_valid(ctx) || !(ts = ts_get(ctx)))
         return;
     if (target != GL_TEXTURE_2D && !face_target(target)) {
         ogles2_error(ctx, GL_INVALID_ENUM);
         return;
     }
-    bs = dxt_block_bytes(internalformat);
-    if (internalformat != GL_ETC1_RGB8_OES && !bs) {
+    if (!(bs = block_bytes(internalformat))) {
         ogles2_error(ctx, GL_INVALID_ENUM);
         return;
     }
-    bw = blocks4((ULONG)width);
-    bh = blocks4((ULONG)height);
     if (width < 0 || height < 0 || border != 0 || level < 0 || level >= levels_named() ||
-        imageSize != (GLsizei)(bw * bh * (bs ? bs : 8))) {
+        imageSize != (GLsizei)(blocks4((ULONG)width) * blocks4((ULONG)height) * bs)) {
         ogles2_error(ctx, GL_INVALID_VALUE);
         return;
     }
-    if (bs) {
-        dxt_image(ctx, ts, target, level, internalformat, width, height, (ULONG)imageSize, data);
-        return;
-    }
-    img = !width || !height ? 0 : data ? AllocVec((ULONG)width * height * 4, MEMF_ANY)
-                                       : ogles2_alloc_clear((ULONG)width * height * 4);
-    if (width && height && !img) {
-        ogles2_error(ctx, GL_OUT_OF_MEMORY);
-        return;
-    }
-    if (img && data)
-        ogles2_etc1_decode((const UBYTE *)data, (ULONG)width, (ULONG)height, img);
-    unpack = ctx->unpack_alignment;
-    ctx->unpack_alignment = 1;
-    ogles2_glTexImage2D(ctx, target, level, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, img);
-    ctx->unpack_alignment = unpack;
-    if (img)
-        FreeVec(img);
-    /* The level is ETC1: glTexSubImage2D (and ETC1's CompressedTexSubImage2D)
-     * may not change it. */
-    t = face_target(target) ? ts->unitcube[ts->active] : ts->unit2d[ts->active];
-    t->f[face_target(target) ? (int)(target - GL_TEXTURE_CUBE_MAP_POSITIVE_X) : 0].format[level] =
-        GL_ETC1_RGB8_OES;
+    block_image(ctx, ts, target, level, internalformat, width, height, (ULONG)imageSize, data);
 }
 
 void ogles2_glCompressedTexSubImage2D(struct OGLES2Context *ctx, GLenum target, GLint level,
@@ -2033,8 +2002,8 @@ void ogles2_glCompressedTexSubImage2D(struct OGLES2Context *ctx, GLenum target, 
     int k;
     if (!ogles2_context_valid(ctx) || !(ts = ts_get(ctx)))
         return;
-    bs = dxt_block_bytes(format);
-    if ((target != GL_TEXTURE_2D && !face_target(target)) || (format != GL_ETC1_RGB8_OES && !bs)) {
+    bs = block_bytes(format);
+    if ((target != GL_TEXTURE_2D && !face_target(target)) || !bs) {
         ogles2_error(ctx, GL_INVALID_ENUM);
         return;
     }
@@ -2055,14 +2024,14 @@ void ogles2_glCompressedTexSubImage2D(struct OGLES2Context *ctx, GLenum target, 
     bw = blocks4((ULONG)width);
     bh = blocks4((ULONG)height);
     if (xoffset + width > f->w[level] || yoffset + height > f->h[level] ||
-        imageSize != (GLsizei)(bw * bh * (bs ? bs : 8))) {
+        imageSize != (GLsizei)(bw * bh * bs)) {
         ogles2_error(ctx, GL_INVALID_VALUE);
         return;
     }
     /* OES_compressed_ETC1_RGB8_texture: ETC1 images cannot be updated; S3TC
      * (EXT_texture_compression_s3tc): the level's own format, whole blocks
      * (a box may end at the level's edge). */
-    if (!bs || format != f->format[level] || ((xoffset | yoffset) & 3) ||
+    if (format == GL_ETC1_RGB8_OES || format != f->format[level] || ((xoffset | yoffset) & 3) ||
         ((width & 3) && xoffset + width != f->w[level]) || ((height & 3) && yoffset + height != f->h[level])) {
         ogles2_error(ctx, GL_INVALID_OPERATION);
         return;
@@ -2180,7 +2149,7 @@ void ogles2_glGenerateMipmap(struct OGLES2Context *ctx, GLenum target)
     if (!(t = bound(ctx, ts, target)))
         return;
     /* A compressed level 0 (ETC1, S3TC), of any size: GLES 2.0 3.7.11. */
-    if ((t->f[0].defined & 1) && (t->f[0].format[0] == GL_ETC1_RGB8_OES || dxt_block_bytes(t->f[0].format[0]))) {
+    if ((t->f[0].defined & 1) && block_bytes(t->f[0].format[0])) {
         ogles2_error(ctx, GL_INVALID_OPERATION);
         return;
     }

@@ -277,7 +277,7 @@ limits most programs: each GL call costs CPU time. So:
   - Set uniforms only when they change; look up locations once.
   - Upload textures once; use mipmaps (glGenerateMipmap) for minified
     textures. S3TC/DXT textures stay compressed on the GPU (a quarter to
-    an eighth of the memory); ETC1 is accepted but decoded when uploaded.
+    an eighth of the memory); ETC1 stays compressed too.
   - Avoid glReadPixels and glFinish in the frame loop: they wait for the
     GPU. aglSwapBuffers does not: the CPU builds the next frame while the
     GPU renders this one.

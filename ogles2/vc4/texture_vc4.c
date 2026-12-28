@@ -11,8 +11,10 @@
  * RGBA8 and RGB8 as bytes R, G, B, A (RGBX8888); 16-bit formats in GL's
  * packing, little-endian; LUMINANCE and ALPHA one byte (the TMU's ALPHA type,
  * the key's swizzle tells them apart); LUMINANCE_ALPHA two. BGRA is
- * converted to RGBA by texture.c, so it is stored as RGBA8; ETC1 is decoded
- * there, so it is stored as RGB8. Depth textures (their RAM copies hold a
+ * converted to RGBA by texture.c, so it is stored as RGBA8. ETC1 levels are
+ * stored as given: the TMU's ETC1 type, whose "texels" are the 8-byte blocks, laid
+ * out as an image of 8-byte texels a quarter as wide and high (Mesa's
+ * vc4_setup_slices; the TMU is told the size in texels). Depth textures (their RAM copies hold a
  * depth word a texel: 16 bits, or 24 bits over the stencil byte) are Z24S8
  * words, the depth in the top 24 bits, as the tile buffer stores them (a
  * job draws into one: tex_zs_surface) and the shader reads them (Mesa's);
@@ -62,15 +64,17 @@
 #include "v3d_gpu_lock.h"
 #include "key_vc4.h"
 #include "s3tc.h"
+#include "../etc1.h"
 #include "backend_vc4.h"
 
 /* The GPU copy (the front end's t->gpu, its type opaque here). */
 struct vc4_tex
 {
     struct v3d_mem mem;
-    struct vc4_texture_layout lay;
+    struct vc4_texture_layout lay; /* of texels, or of blocks (f->block: ETC1) */
+    UWORD w, h;            /* level 0 in texels */
     const struct vc4_tex_format *f;
-    int cls;               /* the RAM copies' class (texture_private.h): RGBA8, FLOAT, DEPTH16, DEPTH24 */
+    int cls;               /* the RAM copies' class (texture_private.h) */
     ULONG plane_stride;    /* FLOAT's S16F planes: bytes from one to the next; 0: one plane */
     struct v3d_mem neg;    /* the negative values' four planes (the top); size 0: none yet */
     /* a half-float texture drawn into (the top) */
@@ -391,13 +395,13 @@ static void write_box(struct vc4_tex *g, UBYTE *base, int l, const UBYTE *packed
 #define STORE_STRIP 8192UL /* bytes packed or decoded at a time: they stay in the CPU's cache until stored */
 
 /* An S3TC box's blocks (rows of ceil(w/4) blocks) decoded and stored as RGBA8,
- * a strip of them at a time. */
+ * a strip of them at a time (and an ETC1 level's with probe E). */
 static void store_blocks(struct vc4_tex *g, GLenum format, int k, int l, const UBYTE *src, int x, int y, int w, int h)
 {
     int type = format == GL_COMPRESSED_RGB_S3TC_DXT1_EXT    ? VC4_S3TC_DXT1_RGB
              : format == GL_COMPRESSED_RGBA_S3TC_DXT1_EXT   ? VC4_S3TC_DXT1_RGBA
              : format == GL_COMPRESSED_RGBA_S3TC_DXT3_EXT   ? VC4_S3TC_DXT3 : VC4_S3TC_DXT5;
-    ULONG bb = dxt_block_bytes(format), bw = blocks4((ULONG)w), bh = blocks4((ULONG)h), row = bw * 16;
+    ULONG bb = block_bytes(format), bw = blocks4((ULONG)w), bh = blocks4((ULONG)h), row = bw * 16;
     ULONG strip = STORE_STRIP / (4 * row), by, n, j, i;
     UBYTE *rgba;
     if (!strip)
@@ -408,17 +412,22 @@ static void store_blocks(struct vc4_tex *g, GLenum format, int k, int l, const U
         return;
     for (by = 0; by < bh; by += n) {
         n = strip < bh - by ? strip : bh - by;
-        for (j = 0; j < n; j++)
-            for (i = 0; i < bw; i++, src += bb)
-                vc4_s3tc_block(src, type, rgba + j * 4 * row + i * 16, (unsigned)row);
+        if (format == GL_ETC1_RGB8_OES) {
+            ogles2_etc1_decode(src, bw * 4, n * 4, rgba);
+            src += n * bw * bb;
+        } else {
+            for (j = 0; j < n; j++)
+                for (i = 0; i < bw; i++, src += bb)
+                    vc4_s3tc_block(src, type, rgba + j * 4 * row + i * 16, (unsigned)row);
+        }
         store_box(g, CLASS_RGBA8, k, l, rgba, row, x, y + (int)by * 4, w,
                   h - (int)by * 4 < (int)n * 4 ? h - (int)by * 4 : (int)n * 4);
     }
     FreeVec(rgba);
 }
 
-/* A box of level l of face k from the RAM copy src (w texels a row; S3TC:
- * the box on block bounds, src its blocks). */
+/* A box of level l of face k from the RAM copy src (w texels a row; S3TC and
+ * ETC1: the box on block bounds, src its blocks). */
 void ogles2_vc4_tex_store(struct OGLES2Texture *t, int k, int l, const UBYTE *src, ULONG stride, int x, int y, int w,
                           int h)
 {
@@ -439,6 +448,11 @@ void ogles2_vc4_tex_store(struct OGLES2Texture *t, int k, int l, const UBYTE *sr
     if (t->f[k].raw16[l] && g->lay.cpp == 2 && g->cls == CLASS_RGBA8) {
         ULONG fr = (ULONG)t->f[k].w[l] * 2;
         write_box(g, face_base(g, k), l, t->f[k].raw16[l] + (ULONG)y * fr + (ULONG)x * 2, fr, x, y, w, h);
+        return;
+    }
+    if (g->f->block) {
+        ULONG bw = blocks4((ULONG)w);
+        write_box(g, face_base(g, k), l, src, bw * g->lay.cpp, x / 4, y / 4, (int)bw, (int)blocks4((ULONG)h));
         return;
     }
     if (g->cls == CLASS_BLOCKS) {
@@ -564,7 +578,10 @@ BOOL ogles2_vc4_tex_upload(struct OGLES2Texture *t)
         return FALSE;
     g->f = f;
     g->cls = level_class(f0, 0);
-    vc4_texture_layout(&g->lay, f0->w[0], f0->h[0], f->cpp, (uint32_t)n, faces(t));
+    g->w = f0->w[0];
+    g->h = f0->h[0];
+    vc4_texture_layout(&g->lay, f->block ? blocks4(g->w) : g->w, f->block ? blocks4(g->h) : g->h, f->cpp, (uint32_t)n,
+                       faces(t));
     if (f->key_format == VC4K_R16G16B16A16_FLOAT) /* four S16F planes, P0's 4 KB apart */
         g->plane_stride = (g->lay.size + 4095) & ~4095UL;
     if (ogles2_mem_alloc(&g->mem, g->plane_stride ? 4 * g->plane_stride : g->lay.size) < 0) {
@@ -601,9 +618,9 @@ int ogles2_vc4_tex_levels(const struct OGLES2Texture *t)
 BOOL ogles2_vc4_tex_holds(const struct OGLES2Texture *t, int k, int l)
 {
     const struct vc4_tex *g = VT(t);
-    if (!g || (l == 0 && g->lay.width != t->f[k].w[0]) || l >= (int)g->lay.levels)
+    if (!g || (l == 0 && g->w != t->f[k].w[0]) || l >= (int)g->lay.levels)
         return FALSE;
-    return g->lay.width == t->f[0].w[0] && g->lay.height == t->f[0].h[0];
+    return g->w == t->f[0].w[0] && g->h == t->f[0].h[0];
 }
 
 /* The GPU copy goes with the job that still reads it; a new one at the
@@ -860,7 +877,7 @@ BOOL ogles2_vc4_sampler(struct OGLES2Context *ctx, int unit, int kind, ULONG p[5
                       mipmapped(t->min_filter) || first ? (ULONG)last : 0, cube);
     /* a depth word is sampled whole: nearest (Mesa filters its bytes) */
     depth = g->cls == CLASS_DEPTH16 || g->cls == CLASS_DEPTH24;
-    p[1] = vc4_tex_p1(g->f->hw_type, g->lay.width, g->lay.height,
+    p[1] = vc4_tex_p1(g->f->hw_type, g->w, g->h,
                       t->mag_filter == GL_NEAREST || depth ? VC4_MAG_NEAREST : VC4_MAG_LINEAR,
                       depth ? (mipmapped(t->min_filter) || first ? VC4_MIN_NEAR_MIP_NEAR : VC4_MIN_NEAREST)
                       /* a base level above 0 unmipmapped: the explicit LOD
@@ -893,7 +910,7 @@ BOOL ogles2_vc4_sampler(struct OGLES2Context *ctx, int unit, int kind, ULONG p[5
         hi = (GLfloat)last;
     emu[1] = lo;
     emu[2] = hi < lo ? lo : hi;
-    emu[3] = (GLfloat)g->lay.width;
-    emu[4] = (GLfloat)g->lay.height;
+    emu[3] = (GLfloat)g->w;
+    emu[4] = (GLfloat)g->h;
     return TRUE;
 }

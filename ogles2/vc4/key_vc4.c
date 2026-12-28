@@ -158,7 +158,9 @@ static unsigned char *samplers(unsigned char *o, int n, const struct vc4_key_sam
     for (i = 0; i < n && i < 16; i++, o += 16) {
         if (!s[i].f)
             continue;
-        put32(o, s[i].f->key_format);
+        /* the TMU returns ETC1 as RGBX8888: the same code (and programs that
+         * the cache already has, from when ETC1 was stored as that) */
+        put32(o, canonical && s[i].f == &etc1 ? VC4K_R8G8B8X8_UNORM : s[i].f->key_format);
         memcpy(o + 4, s[i].f->swizzle, 4);
         /* o[8], o[9]: compare mode (GLES2 samples no shadow) and function: the
          * sampler's, GL's LEQUAL (PIPE_FUNC_LEQUAL), as Mesa fills it */

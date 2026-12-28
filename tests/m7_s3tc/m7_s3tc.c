@@ -13,6 +13,11 @@
  *   mipmaps   an 8x8 chain down to 1x1, each level one colour
  *   update    glCompressedTexSubImage2D of blocks, before and after a draw
  *   errors    what these textures refuse
+ *   ETC1      (OES_compressed_ETC1_RGB8_texture, kept compressed since
+ *             2026-12-28) random blocks of both modes, every texel exact:
+ *             sizes from 1x1 to 128x128, both sides of the Pi 3's tile layouts;
+ *             whole chains, a level and an image given anew after a draw,
+ *             what it refuses
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -439,13 +444,161 @@ static void test_errors(GLuint fb)
     check(err() == GL_NO_ERROR, "no GL error left over");
 }
 
+/* ---- ETC1 ---- */
+
+#define EW 128 /* the largest image drawn */
+static UBYTE etc_px[EW * EW * 4], etc_level[8][EW / 4 * (EW / 4) * 8];
+
+/* Channel c of texel (i, j) of a block, as the extension's text gives it. */
+static int etc1_channel(const UBYTE *b, int i, int j, int c)
+{
+    static const int table[8][2] = {{2, 8}, {5, 17}, {9, 29}, {13, 42}, {18, 60}, {24, 80}, {33, 106}, {47, 183}};
+    int flip = b[3] & 1, diff = b[3] & 2, second = flip ? j >= 2 : i >= 2, n = i * 4 + j, v, m;
+    int lsb = (b[7 - n / 8] >> (n % 8)) & 1, msb = (b[5 - n / 8] >> (n % 8)) & 1;
+    if (diff) {
+        v = b[c] >> 3;
+        if (second)
+            v += (b[c] & 7) >= 4 ? (b[c] & 7) - 8 : b[c] & 7;
+        v = v << 3 | v >> 2;
+    } else {
+        v = second ? b[c] & 15 : b[c] >> 4;
+        v = v * 17;
+    }
+    m = table[(second ? b[3] >> 2 : b[3] >> 5) & 7][lsb];
+    v += msb ? -m : m;
+    return v < 0 ? 0 : v > 255 ? 255 : v;
+}
+
+/* Random blocks for a w x h image, none with a base colour out of range (which
+ * ETC1 leaves undefined and ETC2 uses for its other modes); their bytes. */
+static int etc1_random(UBYTE *b, int w, int h)
+{
+    int n = ((w + 3) / 4) * ((h + 3) / 4), k, c;
+    for (k = 0; k < n; k++, b += 8) {
+        for (c = 0; c < 8; c++)
+            b[c] = rnd8();
+        for (c = 0; c < 3; c++) {
+            int second = (b[c] >> 3) + ((b[c] & 7) >= 4 ? (b[c] & 7) - 8 : b[c] & 7);
+            if ((b[3] & 2) && (second < 0 || second > 31))
+                b[c] &= 0xf8;
+        }
+    }
+    return n * 8;
+}
+
+/* The bound texture drawn w x h texels: the blocks' image, exactly. */
+static void etc1_compare(const char *what, const UBYTE *blocks, int w, int h)
+{
+    char msg[200];
+    int x, y, c, bad = 0, bx = 0, by = 0;
+    draw(w, h, etc_px);
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++) {
+            const UBYTE *b = blocks + ((y / 4) * ((w + 3) / 4) + x / 4) * 8, *p = etc_px + (y * w + x) * 4;
+            for (c = 0; c < 4; c++)
+                if (p[c] != (c == 3 ? 255 : etc1_channel(b, x & 3, y & 3, c)))
+                    break;
+            if (c < 4 && !bad++) {
+                bx = x;
+                by = y;
+            }
+        }
+    if (bad) {
+        const UBYTE *b = blocks + ((by / 4) * ((w + 3) / 4) + bx / 4) * 8, *p = etc_px + (by * w + bx) * 4;
+        sprintf(msg, "%s, %dx%d: %d texels wrong, the first at (%d, %d): %d %d %d %d, not %d %d %d 255", what, w, h, bad,
+                bx, by, p[0], p[1], p[2], p[3], etc1_channel(b, bx & 3, by & 3, 0), etc1_channel(b, bx & 3, by & 3, 1),
+                etc1_channel(b, bx & 3, by & 3, 2));
+    } else {
+        sprintf(msg, "%s, %dx%d", what, w, h);
+    }
+    check(!bad, msg);
+}
+
+/* A whole chain from w x h given and drawn, level by level; then a level in the
+ * middle given anew. */
+static void etc1_chain(int w, int h)
+{
+    GLuint t = new_texture();
+    int l, n = 1;
+    while (w >> n || h >> n)
+        n++;
+#define SIZE(v, l) ((v) >> (l) ? (v) >> (l) : 1)
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+    for (l = 0; l < n; l++) {
+        int bytes = etc1_random(etc_level[l], SIZE(w, l), SIZE(h, l));
+        glCompressedTexImage2D(GL_TEXTURE_2D, l, GL_ETC1_RGB8_OES, SIZE(w, l), SIZE(h, l), 0, bytes, etc_level[l]);
+    }
+    check(glGetError() == GL_NO_ERROR, "an ETC1 chain");
+    for (l = 0; l < n; l++)
+        etc1_compare("ETC1, a level of a chain", etc_level[l], SIZE(w, l), SIZE(h, l));
+    for (l = 2; l >= 0; l -= 2) {
+        int bytes = etc1_random(etc_level[l], SIZE(w, l), SIZE(h, l));
+        glCompressedTexImage2D(GL_TEXTURE_2D, l, GL_ETC1_RGB8_OES, SIZE(w, l), SIZE(h, l), 0, bytes, etc_level[l]);
+        etc1_compare("ETC1, a level given anew after a draw", etc_level[l], SIZE(w, l), SIZE(h, l));
+        etc1_compare("ETC1, the level after it", etc_level[l + 1], SIZE(w, l + 1), SIZE(h, l + 1));
+    }
+    glDeleteTextures(1, &t);
+}
+
+static void test_etc1(GLuint fb)
+{
+    static const UBYTE size[][2] = {{1, 1}, {2, 3}, {4, 4}, {6, 5}, {16, 16}, {32, 64}, {33, 64}, {36, 68}, {61, 127},
+                                    {64, 128}, {100, 60}, {128, 32}, {128, 128}};
+    const char *ext = (const char *)glGetString(GL_EXTENSIONS);
+    GLuint t, f2, rb2;
+    int k, bytes;
+    glGenFramebuffers(1, &f2);
+    glBindFramebuffer(GL_FRAMEBUFFER, f2);
+    glGenRenderbuffers(1, &rb2);
+    glBindRenderbuffer(GL_RENDERBUFFER, rb2);
+    glRenderbufferStorage(GL_RENDERBUFFER, 0x8058 /* GL_RGBA8_OES */, EW, EW);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb2);
+    check(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE, "a 128x128 RGBA8 framebuffer object");
+    for (k = 0; k < (int)(sizeof(size) / sizeof(size[0])); k++) {
+        int w = size[k][0], h = size[k][1];
+        t = new_texture();
+        bytes = etc1_random(etc_level[0], w, h);
+        glCompressedTexImage2D(GL_TEXTURE_2D, 0, GL_ETC1_RGB8_OES, w, h, 0, bytes, etc_level[0]);
+        etc1_compare("ETC1", etc_level[0], w, h);
+        glDeleteTextures(1, &t);
+    }
+    etc1_chain(128, 128);
+    etc1_chain(32, 128);
+    if (ext && strstr(ext, "GL_OES_texture_npot"))
+        etc1_chain(100, 120); /* its levels' sizes round down by less than half a level of detail */
+    /* what it refuses */
+    t = new_texture();
+    bytes = etc1_random(etc_level[0], 16, 8);
+    glCompressedTexImage2D(GL_TEXTURE_2D, 0, GL_ETC1_RGB8_OES, 16, 8, 0, bytes + 8, etc_level[0]);
+    check(err() == GL_INVALID_VALUE, "ETC1: a wrong imageSize is GL_INVALID_VALUE");
+    glCompressedTexImage2D(GL_TEXTURE_2D, 0, GL_ETC1_RGB8_OES, 16, 8, 0, bytes, etc_level[0]);
+    check(err() == GL_NO_ERROR, "a 16x8 ETC1 image");
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 4, 4, GL_RGBA, GL_UNSIGNED_BYTE, etc_level[1]);
+    check(err() == GL_INVALID_OPERATION, "ETC1: glTexSubImage2D is GL_INVALID_OPERATION");
+    glCompressedTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 4, 4, GL_ETC1_RGB8_OES, 8, etc_level[1]);
+    check(err() == GL_INVALID_OPERATION, "ETC1: glCompressedTexSubImage2D is GL_INVALID_OPERATION");
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, 4, 4);
+    check(err() == GL_INVALID_OPERATION, "ETC1: glCopyTexSubImage2D is GL_INVALID_OPERATION");
+    glGenerateMipmap(GL_TEXTURE_2D);
+    check(err() == GL_INVALID_OPERATION, "ETC1: glGenerateMipmap is GL_INVALID_OPERATION");
+    etc1_compare("ETC1 after all that", etc_level[0], 16, 8);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+    check(glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE,
+          "a framebuffer object with an ETC1 texture as its colour is not complete");
+    glDeleteTextures(1, &t);
+    glDeleteFramebuffers(1, &f2);
+    glDeleteRenderbuffers(1, &rb2);
+    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    check(err() == GL_NO_ERROR, "no GL error left over");
+}
+
 int main(void)
 {
     struct BitMap *bm;
     void *ctx;
     ULONG e = 0;
     GLuint fb, rb;
-    printf("ogles2 M7: S3TC textures (DXT1, DXT3, DXT5)\n");
+    printf("ogles2 M7: S3TC textures (DXT1, DXT3, DXT5), ETC1\n");
     GfxBase = (struct GfxBase *)OpenLibrary((STRPTR) "graphics.library", 39);
     if (!GfxBase || !OGLES2Open()) {
         printf("needs graphics 39 and %s\n", OGLES2NAME);
@@ -487,6 +640,7 @@ int main(void)
     test_mipmaps();
     test_update();
     test_errors(fb);
+    test_etc1(fb);
 
     glDeleteRenderbuffers(1, &rb);
     glDeleteFramebuffers(1, &fb);

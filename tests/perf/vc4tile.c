@@ -3,7 +3,7 @@
  * ogles2/vc4/texture_vc4.c (built into this program, with vc4core/tiling.c and
  * its other loops, over plain memory and without a GPU) against a texel at a
  * time: uploads of every stored format, boxes at random into them and back,
- * S3TC, a half-float texture's planes and the image a job draws into; T and LT
+ * S3TC, ETC1, a half-float texture's planes and the image a job draws into; T and LT
  * levels, sizes on and off the utiles' bounds, one face and six. Then the times
  * of a few uploads and reads. Needs no GL and opens no library; the CPU's side
  * only: whether the GPU reads what lies there is for the card (docs/PI3_PLAN.md
@@ -16,6 +16,12 @@
 #include <devices/timer.h>
 #include <proto/timer.h>
 #include "../../ogles2/vc4/texture_vc4.c"
+#ifdef OLD_TREE /* built with the texture_vc4.c of before, for its times */
+#define block_bytes dxt_block_bytes
+static BOOL ogles2_tex_decode_etc1;
+#else
+BOOL ogles2_tex_decode_etc1;
+#endif
 
 struct Device *TimerBase;
 static struct timerequest tr;
@@ -49,7 +55,9 @@ BOOL ogles2_texture_renderable(const struct OGLES2Texture *t, int k, int l) { re
 BOOL ogles2_texture_upload(struct OGLES2Texture *t) { return FALSE; }
 const struct vc4_tex_format *ogles2_vc4_storage(const struct OGLES2Texture *t)
 {
-    if (dxt_block_bytes(t->f[0].format[0]))
+    if (t->f[0].format[0] == GL_ETC1_RGB8_OES)
+        return ogles2_tex_decode_etc1 ? vc4_tex_format(GL_RGB, GL_UNSIGNED_BYTE) : vc4_tex_format(GL_ETC1_RGB8_OES, 0);
+    if (block_bytes(t->f[0].format[0]))
         return vc4_tex_format(GL_RGBA, GL_UNSIGNED_BYTE);
     return vc4_tex_format(t->f[0].format[0], t->f[0].type[0]);
 }
@@ -157,10 +165,19 @@ static void ref_blocks(const struct vc4_tex *g, GLenum format, int k, int l, con
              : format == GL_COMPRESSED_RGBA_S3TC_DXT1_EXT   ? VC4_S3TC_DXT1_RGBA
              : format == GL_COMPRESSED_RGBA_S3TC_DXT3_EXT   ? VC4_S3TC_DXT3 : VC4_S3TC_DXT5;
     int i, j;
-    ULONG bb = dxt_block_bytes(format), bw = blocks4((ULONG)w);
+    ULONG bb = block_bytes(format), bw = blocks4((ULONG)w);
+    if (g->f->block) { /* ETC1: the blocks as they are, an image of them */
+        for (j = 0; j < (h + 3) / 4; j++)
+            for (i = 0; i < (int)bw; i++)
+                memcpy(place(want, &g->lay, k, l, x / 4 + i, y / 4 + j), src + ((ULONG)j * bw + (ULONG)i) * bb, bb);
+        return;
+    }
     for (j = 0; j < h; j++)
         for (i = 0; i < w; i++) {
             UBYTE t[16][4];
+            if (format == GL_ETC1_RGB8_OES) /* probe E */
+                ogles2_etc1_decode(src + ((ULONG)(j / 4) * bw + (ULONG)(i / 4)) * bb, 4, 4, t[0]);
+            else
 #ifdef OLD_TREE
             vc4_s3tc_block(src + ((ULONG)(j / 4) * bw + (ULONG)(i / 4)) * bb, type, t);
 #else
@@ -282,7 +299,7 @@ static BOOL make(GLenum format, GLenum type, int w, int h, int levels, BOOL cube
     for (k = 0; k < faces(&tx); k++)
         for (l = 0; l < levels; l++) {
             struct OGLES2Face *f = &tx.f[k];
-            ULONG bb = dxt_block_bytes(format), n;
+            ULONG bb = block_bytes(format), n;
             f->w[l] = (UWORD)(w >> l ? w >> l : 1);
             f->h[l] = (UWORD)(h >> l ? h >> l : 1);
             f->defined |= 1UL << l;
@@ -301,7 +318,7 @@ static void one(GLenum format, GLenum type, int w, int h, int levels, BOOL cube,
 {
     struct vc4_tex *g;
     int k, l, n, cls;
-    ULONG bb = dxt_block_bytes(format), i;
+    ULONG bb = block_bytes(format), i;
     sprintf(what, "%s %dx%d, %d levels%s%s", name, w, h, levels, cube ? ", cube" : "", negatives ? ", negative" : "");
     if (!make(format, type, w, h, levels, cube)) {
         printf("%s: no memory\n", what);
@@ -356,7 +373,7 @@ static void one(GLenum format, GLenum type, int w, int h, int levels, BOOL cube,
         if (n % 3 == 2)
             compare("a box");
     }
-    for (n = 0; n < (cls == CLASS_FLOAT ? 0 : 8); n++) { /* and back */
+    for (n = 0; n < (cls == CLASS_FLOAT || g->f->block ? 0 : 8); n++) { /* and back */
         int x, y, bw, bh, a, b;
         ULONG stride;
         k = (int)(rnd() % (ULONG)faces(&tx));
@@ -477,10 +494,10 @@ static void time_store(const char *name, GLenum format, GLenum type, int w, int 
 {
     char line[80];
     if (make(format, type, w, h, 1, FALSE)) {
-        ULONG cb = dxt_block_bytes(format) ? 0 : copy_bytes(VT(&tx)->cls);
+        ULONG cb = block_bytes(format) ? 0 : copy_bytes(VT(&tx)->cls);
         sprintf(line, "store %s %dx%d", name, w, h);
         TIME(line, ogles2_vc4_tex_store(&tx, 0, 0, tx.f[0].shadow[0], (ULONG)w * cb, 0, 0, w, h));
-        if (!dxt_block_bytes(format)) {
+        if (!block_bytes(format)) {
             sprintf(line, "store %s 61x61 box", name);
             TIME(line, ogles2_vc4_tex_store(&tx, 0, 0, tx.f[0].shadow[0], (ULONG)w * cb, 5, 3, 61, 61));
         }
@@ -521,7 +538,11 @@ int main(void)
         {"depth 16", GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT}, {"depth 24 stencil 8", GL_DEPTH_STENCIL_OES, GL_UNSIGNED_INT_24_8_OES},
         {"half float", GL_RGBA, GL_HALF_FLOAT_OES},
         {"DXT1 RGB", GL_COMPRESSED_RGB_S3TC_DXT1_EXT, 0}, {"DXT1 RGBA", GL_COMPRESSED_RGBA_S3TC_DXT1_EXT, 0},
-        {"DXT3", GL_COMPRESSED_RGBA_S3TC_DXT3_EXT, 0}, {"DXT5", GL_COMPRESSED_RGBA_S3TC_DXT5_EXT, 0}};
+        {"DXT3", GL_COMPRESSED_RGBA_S3TC_DXT3_EXT, 0}, {"DXT5", GL_COMPRESSED_RGBA_S3TC_DXT5_EXT, 0},
+#ifndef OLD_TREE
+        {"ETC1 decoded", GL_ETC1_RGB8_OES, 0}, {"ETC1", GL_ETC1_RGB8_OES, 0}
+#endif
+    };
     static const UWORD size[][2] = {{1, 1}, {2, 3}, {5, 4}, {8, 8}, {9, 17}, {16, 64}, {33, 31}, {61, 20}, {64, 64},
                                     {70, 100}, {128, 32}, {129, 65}, {200, 120}, {96, 160}};
     int i, j;
@@ -534,7 +555,8 @@ int main(void)
         printf("FAIL: no memory\n");
         return 20;
     }
-    for (i = 0; i < (int)(sizeof f / sizeof f[0]); i++)
+    for (i = 0; i < (int)(sizeof f / sizeof f[0]); i++) {
+        ogles2_tex_decode_etc1 = f[i].format == GL_ETC1_RGB8_OES && f[i].name[4]; /* with probe E, then without */
         for (j = 0; j < (int)(sizeof size / sizeof size[0]); j++) {
             int w = size[j][0], h = size[j][1], levels = 1, m;
             for (m = w > h ? w : h; m > 1; m >>= 1)
@@ -550,6 +572,7 @@ int main(void)
                 negatives = FALSE;
             }
         }
+    }
     printf("%s: the Pi 3's textures, %lu checks, %lu wrong\n", wrong ? "FAIL" : "PASS", (unsigned long)checks,
            (unsigned long)wrong);
     for (i = 0; i < 3; i++)
@@ -558,6 +581,11 @@ int main(void)
     time_store("half float", GL_RGBA, GL_HALF_FLOAT_OES, 256, 256);
     time_store("DXT1", GL_COMPRESSED_RGB_S3TC_DXT1_EXT, 0, 1024, 1024);
     time_store("DXT5", GL_COMPRESSED_RGBA_S3TC_DXT5_EXT, 0, 1024, 1024);
+#ifndef OLD_TREE
+    time_store("ETC1", GL_ETC1_RGB8_OES, 0, 1024, 1024);
+    ogles2_tex_decode_etc1 = TRUE;
+    time_store("ETC1 decoded", GL_ETC1_RGB8_OES, 0, 1024, 1024);
+#endif
     time_load("RGBA8", GL_RGBA, GL_UNSIGNED_BYTE);
     time_load("RGB565", GL_RGB, GL_UNSIGNED_SHORT_5_6_5);
     time_load("half float", GL_RGBA, GL_HALF_FLOAT_OES);

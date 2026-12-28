@@ -71,13 +71,15 @@ static void storage_of(struct OGLES2Texture *t)
     sw[0] = R; sw[1] = G; sw[2] = B; sw[3] = A;
     if (f == GL_RGB)
         sw[3] = O; /* rendered into, the stored alpha is the shader's */
-    if (dxt_block_bytes(f)) {
-        /* S3TC: BC1-BC3, a block a "texel" (Mesa's table: DXT1 RGB is XYZ1) */
-        type = f == GL_COMPRESSED_RGBA_S3TC_DXT3_EXT   ? V3D_TEXTURE_DATA_FORMAT_BC2
+    if (block_bytes(f)) {
+        /* S3TC: BC1-BC3, a block a "texel" (Mesa's table: DXT1 RGB is XYZ1);
+         * ETC1 as ETC2's RGB8, of which it is a part */
+        type = f == GL_ETC1_RGB8_OES                   ? V3D_TEXTURE_DATA_FORMAT_RGB8ETC2
+             : f == GL_COMPRESSED_RGBA_S3TC_DXT3_EXT   ? V3D_TEXTURE_DATA_FORMAT_BC2
              : f == GL_COMPRESSED_RGBA_S3TC_DXT5_EXT   ? V3D_TEXTURE_DATA_FORMAT_BC3
                                                        : V3D_TEXTURE_DATA_FORMAT_BC1;
-        cpp = (UBYTE)dxt_block_bytes(f);
-        if (f == GL_COMPRESSED_RGB_S3TC_DXT1_EXT)
+        cpp = (UBYTE)block_bytes(f);
+        if (f == GL_COMPRESSED_RGB_S3TC_DXT1_EXT || f == GL_ETC1_RGB8_OES)
             sw[3] = O;
     } else if (ty == GL_FLOAT || ty == GL_HALF_FLOAT_OES) {
         /* OES_texture_float (32-bit returns: the .v3dw variants) and
@@ -297,8 +299,8 @@ static BOOL store_tfu(struct OGLES2Texture *t, int k, int l, const UBYTE *raster
 }
 
 /* A box of level l of face k, from the RAM copy `src` (`w` texels a row, of
- * level 0's class: complete() saw to it). S3TC: the box on block bounds,
- * `src` its blocks, stored as they are (the TFU takes no BC format). */
+ * level 0's class: complete() saw to it). S3TC and ETC1: the box on block
+ * bounds, `src` its blocks, stored as they are (the TFU takes neither). */
 void ogles2_v3d_tex_store(struct OGLES2Texture *t, int k, int l, const UBYTE *src, ULONG in, int x, int y, int w,
                           int h)
 {

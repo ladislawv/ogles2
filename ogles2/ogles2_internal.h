@@ -730,6 +730,8 @@ struct OGLES2Context
                                             * 1.5-beta3 (vc4/draw_vc4.c) */
 #define OGLES2_PROBE_VC4RECORDS 4096UL /* R: write each program's VC4 key records to T:ogles2-vc4keys/ for the
                                         * offline corpus (ogles2/vc4/drawkey_vc4.c) */
+extern BOOL ogles2_tex_decode_etc1; /* E: the context last made decodes ETC1 into RGB8 on the Pi 3, as until
+                                     * 1.5-beta3 (texture.c) */
 void ogles2_vc4_record_draw(struct OGLES2Context *ctx, struct OGLES2Program *p, GLenum mode, int psize);
 
 void ogles2_state_init(struct OGLES2Context *ctx);

@@ -2842,6 +2842,8 @@ Done, each with its figures on the Pi 4 card:
 
 Written, each checked as far as the Pi 4 card and the PC can (their runs on the Pi 3: step 9):
 
+- Regression on the Pi 4 card with all of it: m2-4, m4-1, m5-1, m6-6, m6-8, m6-10, m7-4, m7-5, m10-1 and m10-2 pass, m2-5's pictures are
+  identical.
 - **Textures, items 3 and 4 (2026-12-28).** Loads move a micro-tile at a time (`vc4_texture_load_box`), a partly covered one's address is worked out
   once; RGBA8 and RGB8 are stored straight from the RAM copy, the other formats packed 8 KB at a time, so that they are still in the CPU's
   cache when stored; S3TC is decoded a block at a time into such a strip (`s3tc.c`, faster); the half-float image's planes 8x4 texels at a time.
@@ -2870,6 +2872,19 @@ Written, each checked as far as the Pi 4 card and the PC can (their runs on the 
 - **`OGLES2_CCT_PISTORM_PREPARE_TEXTURE` and `..._PREPARE_VERTEX_ARRAY`**, with ogles3's numbers (`OGLES2_CCT_PISTORM_MIN` + 10 and
   + 11): a texture's or the current arrays' GPU copies made ahead, for programs that load behind a loading screen. `ogles2.doc` and the
   header.
+
+Done:
+
+- **ETC1 kept as it is given (2026-12-28).** The RAM copy and the GPU's hold the blocks, by the path S3TC takes; the decoder is left for probe E
+  (the Pi 3 as before, decoded into RGB8). On the Pi 3 the blocks lie as an image of 8-byte texels a quarter as wide and high (Mesa's
+  `vc4_setup_slices`), its size given to the TMU in texels; its shader key is written as RGBX8888's, whose code is the same (checked with the
+  compiler on the PC), so that programs already in a cache need no new variant.
+  - A fault went with it: an ETC1 level given anew after a draw stayed the old one on the GPU (its format was set only after the upload had been
+    decided). `m7_s3tc` found it in the new part it has: thirteen sizes from 1x1 to 128x128, three chains level by level, levels given anew,
+    the errors, every texel compared with the extension's text. The library before fails three of its checks, this one passes all 94.
+  - `texfirst`, us: 1024x1024 loads in 262 instead of 92,800, its first draw 1,560 instead of 3,280; 256x256 33 instead of 5,800 and 970 instead of
+    1,480. An eighth of the memory, in RAM and on the GPU.
+  - `vc4tile` has ETC1 too (both ways of probe E). For step 9: `m7-2`, and dEQP's `texture.format.etc1*`.
 
 **Step 7, extensions.** ogles3 lists 53 in an ES 2.0 context, this library 33.
 - Now, in this order: `OES_vertex_array_object`, `EXT_unpack_subimage`, `EXT_map_buffer_range`, `EXT_multi_draw_arrays`, `KHR_debug`
