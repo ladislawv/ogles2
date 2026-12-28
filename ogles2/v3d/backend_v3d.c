@@ -30,7 +30,8 @@ static const struct OGLES2Caps caps = {
     "GL_ANGLE_texture_compression_dxt3 GL_ANGLE_texture_compression_dxt5 GL_EXT_clip_control "
     "GL_EXT_draw_buffers GL_NV_fbo_color_attachments GL_OES_required_internalformat "
     "GL_EXT_color_buffer_half_float GL_OES_vertex_array_object "
-    "GL_EXT_unpack_subimage GL_EXT_map_buffer_range",
+    "GL_EXT_unpack_subimage GL_EXT_map_buffer_range "
+    "GL_EXT_multi_draw_arrays",
     4096,  /* textures */
     4096,  /* V3D_MAX_FRAMEBUFFER_SIZE on 4.2 */
     4,     /* draw buffers (EXT_draw_buffers, M7 step 5) */

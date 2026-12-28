@@ -1041,6 +1041,36 @@ void ogles2_draw_clear(struct OGLES2Context *ctx, GLbitfield mask)
         ctx->viewport[k] = saved_vp[k];
 }
 
+/* ---- EXT_multi_draw_arrays: one draw after another ---- */
+
+void ogles2_glMultiDrawArraysEXT(struct OGLES2Context *ctx, GLenum mode, const GLint *first, const GLsizei *count,
+                                 GLsizei primcount)
+{
+    GLsizei k;
+    if (!ogles2_context_valid(ctx))
+        return;
+    if (primcount < 0) {
+        ogles2_error(ctx, GL_INVALID_VALUE);
+        return;
+    }
+    for (k = 0; k < primcount; k++)
+        ogles2_glDrawArrays(ctx, mode, first[k], count[k]);
+}
+
+void ogles2_glMultiDrawElementsEXT(struct OGLES2Context *ctx, GLenum mode, const GLsizei *count, GLenum type,
+                                   const void *const *indices, GLsizei primcount)
+{
+    GLsizei k;
+    if (!ogles2_context_valid(ctx))
+        return;
+    if (primcount < 0) {
+        ogles2_error(ctx, GL_INVALID_VALUE);
+        return;
+    }
+    for (k = 0; k < primcount; k++)
+        ogles2_glDrawElements(ctx, mode, count[k], type, indices[k]);
+}
+
 /* aglSetParams2's OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY: what the first draw
  * with the arrays as they are set makes of their buffers, made now (ogles3, a
  * game port's wish, 2026-12-23: 0.2 to 0.5 ms a new mesh,

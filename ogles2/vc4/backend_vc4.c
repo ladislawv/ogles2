@@ -42,7 +42,8 @@ static const struct OGLES2Caps caps = {
     "GL_ARB_texture_mirror_clamp_to_edge GL_EXT_texture_lod_bias GL_SGIS_texture_lod "
     "GL_EXT_texture_filter_anisotropic GL_EXT_clip_control GL_EXT_draw_buffers GL_NV_fbo_color_attachments "
     "GL_EXT_color_buffer_half_float GL_OES_vertex_array_object "
-    "GL_EXT_unpack_subimage GL_EXT_map_buffer_range",
+    "GL_EXT_unpack_subimage GL_EXT_map_buffer_range "
+    "GL_EXT_multi_draw_arrays",
     2048,  /* textures (vc4_screen.c) */
     2048,  /* viewport and renderbuffers: Mesa's on the Pi 3 (§2 "Render targets") */
     VC4_PASSES, /* draw buffers: one colour buffer, emulated by a pass each (§2.1, job_vc4.c) */

@@ -2,7 +2,7 @@
  * M11 test: the extensions of docs/PI3_PLAN.md 11.3 step 7, taken over from
  * ogles3. On a hidden 128x128 bitmap; nothing to watch. Each part prints
  * what differs.
- *   usage: m11_ext [TEST=vao|unpack|map] [SEED=n]
+ *   usage: m11_ext [TEST=vao|unpack|map|multi] [SEED=n]
  *   vao     OES_vertex_array_object: objects with buffers, layouts and
  *           element buffers of their own drawn in turn, what a bind changes
  *           and what not, buffers deleted while an object still uses them,
@@ -15,6 +15,8 @@
  *   map     EXT_map_buffer_range: static and dynamic vertices and indices
  *           changed through mapped ranges between draws, some flushed piece
  *           by piece, every draw compared; errors; the ranges asked for
+ *   multi   EXT_multi_draw_arrays: several ranges of arrays and of indices
+ *           (each type, from a buffer and from memory) in one call; errors
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -763,6 +765,100 @@ static void test_map(void)
     glDeleteProgram(p);
 }
 
+/* ---- multi: 16 rectangles, some of them drawn by one call */
+static void test_multi(void)
+{
+    static const char *const fn[] = {"glMultiDrawArraysEXT", "glMultiDrawElementsEXT", 0};
+    static const GLenum types[3] = {GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT, GL_UNSIGNED_INT};
+    static const GLubyte tri[6] = {0, 1, 2, 2, 1, 3};
+    static GLuint ix[16 * 6];
+    GLubyte c[16][4], want[16][4];
+    struct vert v[16 * 4];
+    GLint first[16];
+    GLsizei count[16];
+    const void *at[16];
+    GLuint p = link2(col_vs, col_fs), b[2];
+    char msg[120];
+    int k, n, t, way, ok, r;
+    if (!p) {
+        check(0, "multi: links");
+        return;
+    }
+    glUseProgram(p);
+    check(listed("GL_EXT_multi_draw_arrays", fn), "multi: listed, its functions found");
+    for (k = 0; k < 16; k++) {
+        colour(c[k]);
+        quad_of(k, c[k], v + 4 * k);
+    }
+    glGenBuffers(2, b);
+    glBindBuffer(GL_ARRAY_BUFFER, b[0]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(v), v, GL_STATIC_DRAW);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(struct vert), 0);
+    glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(struct vert), (const void *)8);
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+    for (ok = 1, r = 0; r < 8 && ok; r++) {
+        memset(want, 0, sizeof(want));
+        for (n = 0, k = (int)rnd(3); k < 16; k += 1 + (int)rnd(3), n++) {
+            first[n] = k * 4;
+            count[n] = rnd(5) ? 4 : 0; /* some of them empty */
+            if (count[n])
+                memcpy(want[k], c[k], 4);
+        }
+        glClear(GL_COLOR_BUFFER_BIT);
+        glMultiDrawArraysEXT(GL_TRIANGLE_STRIP, first, count, n);
+        ok = cells_are(want, 16, "arrays");
+    }
+    check(ok && error_is(GL_NO_ERROR, "arrays"), "multi: glMultiDrawArraysEXT, some empty");
+    for (t = 0; t < 3; t++)
+        for (way = 0; way < 2; way++) { /* the indices in a buffer, in memory */
+            int is = 1 << t;
+            for (k = 0; k < 16 * 6; k++) {
+                GLuint x = (GLuint)(k / 6 * 4 + tri[k % 6]);
+                if (!t)
+                    ((GLubyte *)ix)[k] = (GLubyte)x;
+                else if (t == 1)
+                    ((GLushort *)ix)[k] = (GLushort)x;
+                else
+                    ix[k] = x;
+            }
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, way ? 0 : b[1]);
+            if (!way)
+                glBufferData(GL_ELEMENT_ARRAY_BUFFER, 16 * 6 * is, ix, GL_STATIC_DRAW);
+            for (ok = 1, r = 0; r < 8 && ok; r++) {
+                memset(want, 0, sizeof(want));
+                for (n = 0, k = (int)rnd(3); k < 16; k += 1 + (int)rnd(3), n++) {
+                    at[n] = (way ? (const GLubyte *)ix : (const GLubyte *)0) + k * 6 * is;
+                    count[n] = rnd(5) ? 6 : 0;
+                    if (count[n])
+                        memcpy(want[k], c[k], 4);
+                }
+                glClear(GL_COLOR_BUFFER_BIT);
+                glMultiDrawElementsEXT(GL_TRIANGLES, count, types[t], at, n);
+                ok = cells_are(want, 16, "elements");
+            }
+            sprintf(msg, "multi: glMultiDrawElementsEXT, %d-bit indices in %s", 8 * is, way ? "memory" : "a buffer");
+            check(ok && error_is(GL_NO_ERROR, "elements"), msg);
+        }
+    glMultiDrawArraysEXT(GL_TRIANGLES, first, count, -1);
+    ok = error_is(GL_INVALID_VALUE, "a negative count of draws");
+    glMultiDrawElementsEXT(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, at, -1);
+    ok = error_is(GL_INVALID_VALUE, "a negative count of indexed draws") && ok;
+    count[0] = -1;
+    glMultiDrawArraysEXT(GL_TRIANGLES, first, count, 1);
+    ok = error_is(GL_INVALID_VALUE, "a negative count") && ok;
+    count[0] = 3;
+    glMultiDrawArraysEXT(0x20, first, count, 1);
+    ok = error_is(GL_INVALID_ENUM, "a wrong mode") && ok;
+    glMultiDrawArraysEXT(GL_TRIANGLES, first, count, 0);
+    check(ok && error_is(GL_NO_ERROR, "no draws"), "multi: errors, no draws at all");
+    glDeleteBuffers(2, b);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    glDisableVertexAttribArray(0);
+    glDisableVertexAttribArray(1);
+    glDeleteProgram(p);
+}
+
 int main(int argc, char **argv)
 {
     LONG t0 = ms();
@@ -800,6 +896,8 @@ int main(int argc, char **argv)
         test_unpack();
     if (!only || !strcmp(only, "map"))
         test_map();
+    if (!only || !strcmp(only, "multi"))
+        test_multi();
     printf("%d checks, %d failed (%ld ms)\n", checks, failures, (long)(ms() - t0));
     rc = failures ? 10 : 0;
 out:
