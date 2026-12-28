@@ -137,6 +137,10 @@ ogles2.library/--background--                   ogles2.library/--background--
                        Not with the monitor's tooltype Interrupt=No.
        OGLES2/LogFile  the log's file (default T:ogles2.log). OGLES2Log
                        (C/) writes the buffered log while a program runs.
+       OGLES2/LogMax   the log file's cap in KB (0: none). Default 256 for
+                       T:ogles2.log, none for a file named in OGLES2/LogFile.
+                       A log that reaches it becomes <file>.old (replacing
+                       the one before) and a new one starts.
        OGLES2/LogSync  set (and not 0): every log line is written to the
                        file at once, not when the program ends, so a crash
                        loses nothing (with LogFile on a disk, not in T:).

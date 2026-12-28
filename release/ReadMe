@@ -340,6 +340,11 @@ environment variable OGLES2/LogFile:
 OGLES2Log writes the buffered log while a program still runs. A program
 that fails usually says why there.
 
+Each context adds a few lines when it is destroyed, so T:ogles2.log (in
+RAM, as a rule) is kept to 256 KB: at that size it becomes
+T:ogles2.log.old and a new one starts. OGLES2/LogMax sets the cap in KB
+(0: none); a file named in OGLES2/LogFile has none unless it is set.
+
 The log is kept in memory and written to the file when a program ends,
 and T: is usually in RAM: so if the Amiga crashes, the log is lost
 twice over. To find out why it crashes, log to a file on a disk and

@@ -1022,8 +1022,10 @@ BOOL ogles2_device_context_resize(struct V3DContext *v, UWORD w, UWORD h);
  * library is closed and when the OGLES2Log command asks. With
  * ENV:OGLES2/LogSync set (not "0"), and in builds with OGLES2_LOG_SYNC,
  * every line is written at once, so a crash or a hang loses nothing.
+ * T:ogles2.log is kept to 256 KB, then renamed <file>.old (ENV:OGLES2/LogMax).
  * Formats are exec RawDoFmt's: %ld/%lu/%lx for 32-bit values, %s, %c. */
 BOOL ogles2_log_init(void);
+void ogles2_log_hold(BOOL on); /* TRUE: no log file written until the matching FALSE (inside a bitmap lock) */
 void ogles2_log_term(void);
 void ogles2_log(const char *fmt, ...);
 /* Appends the buffered lines to the log file. Needs a DOS process outside

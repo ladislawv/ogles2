@@ -933,13 +933,17 @@ static void flip_shown(struct OGLES2Display *d, struct timerequest *tr, int b)
  * it: 5.6 ms a lock in Doom 3 (2026-12-05). So the next buffer's address is
  * looked up just before the call, and ogles2_display_lock takes it while the
  * call runs. Only once both buffers have been flipped: a new buffer starts
- * in fast memory and its first flip moves it. */
+ * in fast memory and its first flip moves it. The log's file is held
+ * meanwhile, as in any bitmap lock (log.c): the program's task runs on and
+ * may log. Released under Forbid, so that with every line written at once the
+ * file is not written here, on this task: the next line does it. */
 static BOOL flip_call(struct OGLES2Display *d, int b)
 {
     int next = (b + 1) % d->nbuf;
     UBYTE both = (UBYTE)((1 << b) | (1 << next));
     ULONG t0, base = 0, bprow = 0;
     BOOL ok;
+    ogles2_log_hold(TRUE);
     if ((d->fl_flipped & both) == both) {
         APTR lock = LockBitMapTags(d->sb[next]->sb_BitMap, LBMI_BYTESPERROW, (ULONG)&bprow, LBMI_BASEADDRESS,
                                    (ULONG)&base, TAG_DONE);
@@ -959,6 +963,9 @@ static BOOL flip_call(struct OGLES2Display *d, int b)
     t0 = ogles2_clock_us();
     ok = ChangeScreenBuffer(d->screen, d->sb[b]) != 0;
     d->fl_calling = FALSE;
+    Forbid();
+    ogles2_log_hold(FALSE);
+    Permit();
     ogles2_flip_trace('C', b + (d->sb_port->mp_MsgList.lh_TailPred != (struct Node *)&d->sb_port->mp_MsgList ? 100 : 0));
     d->fl_call_us += (double)(ULONG)(ogles2_clock_us() - t0);
     d->fl_calls++;
@@ -1665,6 +1672,7 @@ BOOL ogles2_display_lock(struct OGLES2Display *d)
         d->sb_lock_us += (double)(ULONG)(ogles2_clock_us() - t0);
         d->sb_locks++;
         if (d->lock) {
+            ogles2_log_hold(TRUE); /* as below; not for a lock spared */
             if (d->sb_base[b] && d->sb_base[b] != d->base && ++d->sb_moves <= 6)
                 ogles2_log("display: screen buffer %ld moved from 0x%08lx to 0x%08lx (by rtg.library)", (ULONG)b + 1,
                            d->sb_base[b], d->base);
@@ -1674,6 +1682,8 @@ BOOL ogles2_display_lock(struct OGLES2Display *d)
     }
     d->lock = LockBitMapTags(d->bitmap, LBMI_BYTESPERROW, (ULONG)&d->bprow, LBMI_BASEADDRESS,
                              (ULONG)&d->base, TAG_DONE);
+    if (d->lock)
+        ogles2_log_hold(TRUE); /* no file I/O inside the bitmap lock */
     return d->lock != 0;
 }
 
@@ -1704,6 +1714,7 @@ void ogles2_display_unlock(struct OGLES2Display *d)
     if (d->lock) {
         UnLockBitMap(d->lock);
         d->lock = 0;
+        ogles2_log_hold(FALSE);
     }
 }
 

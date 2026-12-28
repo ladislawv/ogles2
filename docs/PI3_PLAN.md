@@ -2671,6 +2671,12 @@ Small, in the same step: a cap on the log file (`LogMax`), the build's date and 
   for one that loads 16-bit depth in 4x MSAA (`v3d/draw_v3d.c`). Probe letter `X`: the samples not kept. m6-10 on the Pi 4 card 259
   checks passed (beta 3: 16 failed): 24 scenes for each depth format, drawn whole and again in 277 to 298 parts more, the same to the pixel.
   On VC4 `job_keep_ms` is 0 until step 5.
+- **`Buffers auto` with VideoCore.card 1.20, done (2026-12-28):** RGB2RTG's card counts from that version on (`card_has_blank_irq`,
+  `display.c`). Its test of the version string was tried on the PC with 12 strings; not run with that card, which the station has not.
+- **The log's cap, done (2026-12-28).** `T:ogles2.log` is kept to 256 KB and then becomes `T:ogles2.log.old`; `ENV:OGLES2/LogMax` sets the
+  cap in KB, 0 for none; a file named in `OGLES2/LogFile` has none unless it is set. The first line carries the library's date and the
+  release's name. No file is written while the screen's bitmap is locked (`ogles2_log_hold`; ogles3's restarted the A1200 that way).
+  Tried on the station with caps of 2 and 3 KB, 0 and none set: the files' sizes and first lines are as they should be.
 - **The cache, done (2026-12-28).** `OGLES2Cache:<compiler>/<d>/`, the compiler's id the hash of its size and build stamp, `<d>` the first
   digit of the file's name; without the assign `T:` as before. The size limit (64 MB, 8,192 files; ogles3 has none) looks through every
   compiler's drawer: what this compiler did not make goes first, whatever its date, then the oldest. `RawDoFmt` writes the drawer's
