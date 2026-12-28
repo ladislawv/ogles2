@@ -285,17 +285,22 @@ ogles2.library/OGLES2Open                           ogles2.library/OGLES2Open
 
    NAME
        OGLES2Open -- open ogles2.library for this program (import library)
+       OGLES2OpenVersion -- the same, at least a given version.revision
 
    SYNOPSIS
        success = OGLES2Open()
 
        BOOL OGLES2Open(void);
 
+       success = OGLES2OpenVersion(version, revision)
+
+       BOOL OGLES2OpenVersion(ULONG version, ULONG revision);
+
    FUNCTION
        Opens ogles2.library and fetches its dispatch table. It tries, in
-       order, and takes the first that opens, is at least version
-       OGLES2_VERSION (default 1) and has this import library's dispatch
-       ABI:
+       order, and takes the first that opens, is new enough (OGLES2Open:
+       version 1; OGLES2OpenVersion: version.revision) and has this import
+       library's dispatch ABI:
            ogles2.library            (in memory, or LIBS:)
            PROGDIR:libs/ogles2.library
            PROGDIR:ogles2.library
@@ -307,8 +312,8 @@ ogles2.library/OGLES2Open                           ogles2.library/OGLES2Open
        AmigaOS keeps one ogles2.library in memory, and an OpenLibrary of
        any path returns that one; so OGLES2Open expunges one that would not
        do before it tries the next file, if no other program has it open.
-       While another program uses an older one, it cannot be replaced, and
-       OGLES2Open fails.
+       While another program uses an older one, it cannot be replaced:
+       that one is taken if it will do, else OGLES2Open fails.
        Calling it again after success does nothing and returns TRUE.
 
    RESULT
@@ -316,8 +321,14 @@ ogles2.library/OGLES2Open                           ogles2.library/OGLES2Open
                  found or usable; no other function may be called then.
 
    NOTES
-       Sets OGLES2Base. Define OGLES2_VERSION on the compile line to require
-       a newer library.
+       Sets OGLES2Base. Ask for a revision when the program needs what came
+       with it, and ship that library in libs/: OGLES2OpenVersion(1, 5) for
+       OGLES2_CCT_PISTORM_BUFFERS and _SWAP_BEHAVIOR. To use an older
+       library rather than none:
+           if (!OGLES2OpenVersion(1, 5) && !OGLES2Open()) fail();
+       With the library already open, OGLES2OpenVersion only says whether
+       it is new enough. It is a function of the import library and works
+       with every ogles2.library.
 
    SEE ALSO
        OGLES2Close()

@@ -19,6 +19,10 @@ extern "C" {
  * (exec keeps one library of a name); one in use cannot be replaced. FALSE
  * if there is none. */
 BOOL OGLES2Open(void);
+/* The same, for a program that needs a newer library than any of this ABI:
+ * one older than version.revision is never taken. FALSE if there is none, or
+ * an older one is in use; OGLES2Open() may then still open that. */
+BOOL OGLES2OpenVersion(ULONG version, ULONG revision);
 void OGLES2Close(void);
 
 /* GL entry points by name, callable without a context argument (SDL, gl4es).

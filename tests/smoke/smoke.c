@@ -1,7 +1,8 @@
 /*
  * M0 smoke test: opens ogles2.library through libogles2.a, checks the
  * dispatch table, creates a context, calls a few real entries and one stub,
- * looks entries up by name, and checks that open/close cycles leak nothing.
+ * looks entries up by name, and checks that open/close cycles leak nothing
+ * and that OGLES2OpenVersion refuses a library that is too old.
  *   usage: smoke [NOGPU]    (prints PASS/FAIL lines, returns 0 or 10)
  *          smoke GONE       (after Avail FLUSH: the library is no longer loaded)
  * The context is state-only (OGLES2_CCT_PISTORM_STATE_ONLY: no surface), so
@@ -49,6 +50,10 @@ static int session(int verbose)
                (unsigned long)OGLES2Dispatch->abiVersion, (unsigned long)OGLES2Dispatch->structSize,
                OGLES2_DISPATCH_ENTRIES);
         check(OGLES2Dispatch->structSize == sizeof(struct OGLES2Dispatch), "table size matches header");
+        check(OGLES2OpenVersion(OGLES2Base->lib_Version, OGLES2Base->lib_Revision),
+              "OGLES2OpenVersion of the open library's own version.revision");
+        check(!OGLES2OpenVersion(OGLES2Base->lib_Version, OGLES2Base->lib_Revision + 1) && OGLES2Dispatch,
+              "OGLES2OpenVersion of one revision more is refused; the library stays open");
     }
 
     ctx = aglCreateContextTags2(&err, OGLES2_CCT_DEPTH, 16, OGLES2_CCT_STENCIL, 8,
@@ -123,6 +128,10 @@ int main(int argc, char **argv)
     }
     allow_no_gpu = argc > 1 && !strcmp(argv[1], "NOGPU");
     printf("ogles2 smoke test (M0)\n");
+    /* No library is that new: nothing may stay open, and OGLES2Open, which
+     * comes next, must still find the one that is there. */
+    check(!OGLES2OpenVersion(1000, 0) && !OGLES2Base && !OGLES2Dispatch,
+          "OGLES2OpenVersion(1000, 0) is refused and leaves nothing open");
     if (!session(1)) {
         printf("cannot open %s %d: is it in LIBS:?\n", OGLES2NAME, OGLES2_VERSION);
         return 20;

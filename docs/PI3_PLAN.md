@@ -2557,7 +2557,7 @@ were written on, read that section's "Another machine" first.
    - **Owed on the Pi 3 card still:** the upload package, `p5-1`, Quake III with `r_swapInterval 1` and
      destroyed against preserved.
 
-## 11. Plan: ogles3 1.1's work in this library (2026-12-28; steps 0 and 1 in work)
+## 11. Plan: ogles3 1.1's work in this library (2026-12-28; step 1 done, step 2 in work)
 
 ogles3 grew from this library's Pi 4 code. Its release 1.1 (December 2026) has fixes and speed work, made since November, in code
 that is still the same here. This section says what comes over, in which order, and how each part is checked. Only code was
@@ -2677,6 +2677,9 @@ Small, in the same step: a cap on the log file (`LogMax`), the build's date and 
   cap in KB, 0 for none; a file named in `OGLES2/LogFile` has none unless it is set. The first line carries the library's date and the
   release's name. No file is written while the screen's bitmap is locked (`ogles2_log_hold`; ogles3's restarted the A1200 that way).
   Tried on the station with caps of 2 and 3 KB, 0 and none set: the files' sizes and first lines are as they should be.
+- **`OGLES2OpenVersion(version, revision)`, done (2026-12-28),** in the import library (`client/ogles2_open.c`): for a program that needs what
+  came with a revision. With the library open it only answers whether that one is new enough. m1-5's `smoke` checks a version that does
+  not exist (refused, nothing left open), the open library's own, and one revision more; m1-5 70 of 70, m4-1 193.
 - **The cache, done (2026-12-28).** `OGLES2Cache:<compiler>/<d>/`, the compiler's id the hash of its size and build stamp, `<d>` the first
   digit of the file's name; without the assign `T:` as before. The size limit (64 MB, 8,192 files; ogles3 has none) looks through every
   compiler's drawer: what this compiler did not make goes first, whatever its date, then the oldest. `RawDoFmt` writes the drawer's

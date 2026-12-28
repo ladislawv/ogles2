@@ -92,12 +92,21 @@ static ULONG installed_version(void)
     return v ? v : file_version("LIBS:" OGLES2NAME);
 }
 
-/* Opens where[i] and takes it if its dispatch table fits; else leaves none open. */
-static BOOL try_open(unsigned i)
+static BOOL new_enough(ULONG version, ULONG revision)
+{
+    return OGLES2Base->lib_Version > version ||
+           (OGLES2Base->lib_Version == version && OGLES2Base->lib_Revision >= revision);
+}
+
+/* Opens where[i] and takes it if it is new enough and its dispatch table
+ * fits; else leaves none open. */
+static BOOL try_open(unsigned i, ULONG version, ULONG revision)
 {
     const struct OGLES2Dispatch *d;
-    /* OpenLibrary also fails for one in memory older than OGLES2_VERSION */
-    if (!(OGLES2Base = OpenLibrary((CONST_STRPTR)where[i], OGLES2_VERSION))) {
+
+    /* OpenLibrary also fails for one in memory of an older version; the
+     * revision is ours to compare */
+    if (!(OGLES2Base = OpenLibrary((CONST_STRPTR)where[i], version))) {
         expunge_unused();
         return FALSE;
     }
@@ -105,7 +114,8 @@ static BOOL try_open(unsigned i)
     /* abiVersion must be EQUAL: a different value means the entries mean
      * something else. structSize "at least mine": a newer library only
      * appends entries (plan section 6.7). */
-    if (d && d->abiVersion == OGLES2_DISPATCH_ABI_VERSION && d->structSize >= sizeof(struct OGLES2Dispatch)) {
+    if (new_enough(version, revision) && d && d->abiVersion == OGLES2_DISPATCH_ABI_VERSION &&
+        d->structSize >= sizeof(struct OGLES2Dispatch)) {
         OGLES2Dispatch = d;
         return TRUE;
     }
@@ -115,16 +125,16 @@ static BOOL try_open(unsigned i)
     return FALSE;
 }
 
-BOOL OGLES2Open(void)
+BOOL OGLES2OpenVersion(ULONG version, ULONG revision)
 {
     ULONG v, best = 0;
     unsigned i, from = 0;
 
     if (OGLES2Base && OGLES2Dispatch)
-        return TRUE;
+        return new_enough(version, revision);
     /* The program's own copy first when it is newer than the installed one
-     * (an older one in memory that no program uses is expunged by the try;
-     * one in use stays: exec keeps one library of a name). */
+     * (an older one in memory that no program uses is expunged before the
+     * try; one in use stays: exec keeps one library of a name). */
     for (i = 1; i < sizeof(where) / sizeof(where[0]); i++)
         if ((v = file_version(where[i])) > best) {
             best = v;
@@ -132,13 +142,18 @@ BOOL OGLES2Open(void)
         }
     if (from && best > installed_version()) {
         expunge_unused();
-        if (try_open(from))
+        if (try_open(from, version, revision))
             return TRUE;
     }
     for (i = 0; i < sizeof(where) / sizeof(where[0]); i++)
-        if (try_open(i))
+        if (try_open(i, version, revision))
             return TRUE;
     return FALSE;
+}
+
+BOOL OGLES2Open(void)
+{
+    return OGLES2OpenVersion(OGLES2_VERSION, 0);
 }
 
 void OGLES2Close(void)
