@@ -2664,11 +2664,16 @@ Small, in the same step: a cap on the log file (`LogMax`), the build's date and 
   rendered at the start of the next draw (`JOB_RETIRED_MAX`, `ogles2_job_begin`; both chips). m10-1 on the Pi 4 card: 62 checks passed,
   0 bytes less after the 600 refills, which take 60 ms instead of 110 s.
 
-Two consequences of the cache change:
-- After each compiler update a program compiles once more: seconds on the Pi 3, about 30 s for the largest seen. The files
-  directly in `OGLES2Cache:` are not read any more; the installer offers to delete them, and the ReadMe's advice to do so by hand goes.
-- `p5_run.sh`'s stand-in for the compiler is always the same few bytes, so every PC compiler would share one drawer: the stand-in gets
-  the PC compiler's stamp (`$V3DGLSLC-STAMP:`).
+- **The cache, done (2026-12-28).** `OGLES2Cache:<compiler>/<d>/`, the compiler's id the hash of its size and build stamp, `<d>` the first
+  digit of the file's name; without the assign `T:` as before. The size limit (64 MB, 8,192 files; ogles3 has none) looks through every
+  compiler's drawer: what this compiler did not make goes first, whatever its date, then the oldest. `RawDoFmt` writes the drawer's
+  name in capitals: the first version of the limit took small letters only and would have found no drawer (m7-9 showed it). m7-9 31 of
+  31 (another compiler's drawer goes first; a file beside the drawers is not read), m7-6 36, m4-1 193, m1-5 67; m2-5's 14 pictures
+  identical to `ogles2-m2-5-20261202-182624`'s. The installer's new part was run by itself on the station, in `RAM:`.
+  - After each compiler update a program compiles once more: seconds on the Pi 3, about 30 s for the largest seen. The files directly in
+    `OGLES2Cache:` are not read any more; the installer offers to delete them. GettingStarted's steps for shipping binaries collect
+    them in `T:`, where they lie in one place.
+  - `p5_run.sh`'s stand-in for the compiler carries the PC compiler's checksum as its stamp, so that each PC compiler has a drawer.
 
 **Step 2, the draw path (both chips; all in the front end).** In this order, each measured alone:
 

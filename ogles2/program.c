@@ -4,7 +4,7 @@
  *
  * glCompileShader keeps the source and succeeds (S1, plan 7.8). glLinkProgram
  * hashes the sources (v3dp/FORMAT.md, PROGRAM: the vertex shader, then the
- * fragment shader) and loads <hash>.v3dp from PROGDIR:shaders/, PROGDIR: or OGLES2Cache:, the
+ * fragment shader) and loads <hash>.v3dp from PROGDIR:shaders/, PROGDIR: or the disk cache, the
  * name being the hash's first 24 hex digits (FFS allows 30 characters); the
  * full hash in the file must match. A
  * program with no binary fails to link; its sources go to
@@ -373,7 +373,7 @@ void ogles2_glCompileShader(struct OGLES2Context *ctx, GLuint shader)
     shader_record_path(path, "PROGDIR:shaders/", s);
     rc = read_record(path, compiler, &s->info_log);
     if (rc < 0) {
-        shader_record_path(path, ogles2_cache_dir(), s);
+        shader_record_path(path, 0, s);
         rc = read_record(path, compiler, &s->info_log);
     }
     if (rc >= 0) {
@@ -675,9 +675,10 @@ static UBYTE *read_file(const char *path, ULONG *len)
 #define RECORD_TAG "v3ds 1\n"
 #define FAIL_TAG "v3ds 0 "
 
-/* The record of shader s in drawer dir ("PROGDIR:shaders/", the cache). */
+/* The record of shader s in drawer dir ("PROGDIR:shaders/"; 0: the cache). */
 static void shader_record_path(char *path, const char *dir, const struct OGLES2Shader *s)
 {
+    char sub[OGLES2_CACHE_DIR];
     static const char digits[] = "0123456789abcdef";
     struct blake3 h;
     UBYTE out[32], w[8];
@@ -691,7 +692,7 @@ static void shader_record_path(char *path, const char *dir, const struct OGLES2S
     blake3_update(&h, w, 8);
     blake3_update(&h, s->source, len);
     blake3_final(&h, out);
-    strcpy(path, dir);
+    strcpy(path, dir ? dir : ogles2_cache_dir(sub, digits[out[0] >> 4]));
     q = path + str_len(path);
     for (i = 0; i < 12; i++) { /* 24 digits + ".v3ds": FFS's 30 characters */
         *q++ = digits[out[i] >> 4];
@@ -780,7 +781,7 @@ static void mark_compiled(const struct OGLES2Shader *s)
         FreeVec(log);
     if (rc == 1)
         return;
-    shader_record_path(path, ogles2_cache_dir(), s);
+    shader_record_path(path, 0, s);
     rc = read_record(path, ogles2_compiler_id(), &log);
     if (log)
         FreeVec(log);
@@ -853,20 +854,20 @@ static void file_path(char *path, const char *dir, const char *hex)
 }
 
 /* Plan 7.8: the program's drawer (its shaders/ drawer, then the drawer
- * itself), the disk cache (OGLES2Cache:, or T: when it is not assigned:
+ * itself), the disk cache (a drawer of the compiler's in OGLES2Cache:, or T: when it is not assigned:
  * that is where compiled programs go then), the on-target compiler, else the
  * sources go to T:ogles2_missing_shaders.txt. */
 static struct OGLES2Image *load_image(const struct OGLES2Context *ctx, struct OGLES2Program *p, const UBYTE *hash,
                                       const char *hex, const char *bindings)
 {
-    char path[96];
+    char path[96], sub[OGLES2_CACHE_DIR];
     struct OGLES2Image *im;
     BOOL refused;
     const char *dirs[3];
     int d;
     dirs[0] = "PROGDIR:shaders/";
     dirs[1] = "PROGDIR:";
-    dirs[2] = ogles2_cache_dir();
+    dirs[2] = ogles2_cache_dir(sub, hex[0]);
     for (d = 0; d < 3; d++) {
         file_path(path, dirs[d], hex);
         if ((im = try_file(p, hash, path, &refused)) || refused)
@@ -952,7 +953,7 @@ static struct OGLES2Image *extra_image(struct OGLES2Image *im, struct OGLES2Imag
                                        BOOL (*compile)(const char *, const char *, const char *, char *, ULONG))
 {
     static const char digits[] = "0123456789abcdef";
-    char hex[FILE_HASH_DIGITS + 1], path[96];
+    char hex[FILE_HASH_DIGITS + 1], path[96], sub[OGLES2_CACHE_DIR];
     const char *dirs[3];
     int d, k;
     if (*slot || *tried)
@@ -967,7 +968,7 @@ static struct OGLES2Image *extra_image(struct OGLES2Image *im, struct OGLES2Imag
     hex[FILE_HASH_DIGITS] = 0;
     dirs[0] = "PROGDIR:shaders/";
     dirs[1] = "PROGDIR:";
-    dirs[2] = ogles2_cache_dir();
+    dirs[2] = ogles2_cache_dir(sub, hex[0]);
     for (d = 0; d < 3 && !*slot; d++) {
         strcpy(path, dirs[d]);
         strcat(path, hex);
@@ -1061,7 +1062,7 @@ const struct OGLES2Image *ogles2_image_keyed(struct OGLES2Context *ctx, struct O
                                              ULONG size)
 {
     static const char digits[] = "0123456789abcdef";
-    char hex[FILE_HASH_DIGITS + 1], path[96];
+    char hex[FILE_HASH_DIGITS + 1], path[96], sub[OGLES2_CACHE_DIR];
     struct OGLES2Image *k;
     const char *dirs[3];
     UBYTE *recs, *o;
@@ -1075,7 +1076,9 @@ const struct OGLES2Image *ogles2_image_keyed(struct OGLES2Context *ctx, struct O
     hex[FILE_HASH_DIGITS] = 0;
     dirs[0] = "PROGDIR:shaders/";
     dirs[1] = "PROGDIR:";
-    dirs[2] = ogles2_cache_dir();
+    dirs[2] = "";
+    if ((!im->keyed && !im->keyed_tried) || keys)
+        dirs[2] = ogles2_cache_dir(sub, hex[0]);
     if (!im->keyed && !im->keyed_tried) {
         im->keyed_tried = TRUE;
         for (d = 0; d < 3 && !im->keyed; d++) {

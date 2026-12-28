@@ -879,7 +879,9 @@ BOOL ogles2_texture_state(struct OGLES2Context *ctx, int unit, int kind, ULONG *
 ULONG ogles2_format(char *buf, ULONG size, const char *fmt, ...); /* log.c: RawDoFmt, bounded */
 /* compiler.c: the on-target shader compiler (plan 8.4) */
 BOOL ogles2_cache_assigned(void);   /* OGLES2Cache: exists */
-const char *ogles2_cache_dir(void); /* where compiled programs go: OGLES2Cache: or T: */
+#define OGLES2_CACHE_DIR 32 /* room for ogles2_cache_dir's drawer */
+const char *ogles2_cache_dir(char *buf, char d); /* where compiled programs go, those from hex digit d on:
+                                                  * OGLES2Cache:<compiler>/<d>/, or T: */
 BOOL ogles2_compiler_installed(void);
 ULONG ogles2_compiler_id(void); /* the installed compiler's size and date, hashed; 0: none */
 BOOL ogles2_compile_program(const char *vs, const char *fs, const char *path, char *log,

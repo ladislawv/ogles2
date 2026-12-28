@@ -77,7 +77,7 @@ If {RAMCACHE} EQ 1 VAL
   If NOT EXISTS RAM:m7-cache
     MakeDir RAM:m7-cache
   EndIf
-  Delete RAM:m7-cache/#? QUIET >NIL:
+  Delete RAM:m7-cache/#? ALL QUIET >NIL:
   Assign OGLES2Cache: RAM:m7-cache
 EndIf
 Avail FLUSH >NIL:

@@ -15,7 +15,7 @@ export AMIGENT_HOST=${AMIGENT_HOST:-192.168.1.128}
 CACHE=Stuff:amigent/pi3-cache # p5_run.sh's OGLES2Cache:
 OUT=${OUT:-$HOME/keydiff/$PKG}
 # a package's own cache/ (some Run-M1 assign one) would answer from earlier runs
-"$CTL" run -t 60 "Delete \"Stuff:amigent/work/ogles2-$PKG/cache/#?\" QUIET" > /dev/null 2>&1
+"$CTL" run -t 60 "Delete \"Stuff:amigent/work/ogles2-$PKG/cache/#?\" ALL QUIET" > /dev/null 2>&1
 bash "$HERE/p5_run.sh" "$PKG" | tail -2
 rm -rf "$OUT" && mkdir -p "$OUT"
 "$CTL" run -t 60 "List $CACHE LFORMAT \"%n\"" 2> /dev/null | tr -d '\r' | grep -E '\.vc4[pk]$' > "$OUT/names.txt"

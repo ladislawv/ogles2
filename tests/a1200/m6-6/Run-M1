@@ -67,7 +67,7 @@ If NOT {FROM} GT 5 VAL
   If NOT EXISTS M6R6:cache
     MakeDir M6R6:cache
   EndIf
-  Delete M6R6:cache/#? QUIET >NIL:
+  Delete M6R6:cache/#? ALL QUIET >NIL:
   Assign OGLES2Cache: M6R6:cache
   Assign LIBS: M6R6:compiler ADD
   M6R6:bin2/m6_ext COMPILED >M6R6:results/5-ext-compiled.txt
@@ -76,7 +76,7 @@ If NOT {FROM} GT 5 VAL
   If EXISTS SYS:OGLES2Cache ; the installed one back (Install-ogles2)
     Assign OGLES2Cache: SYS:OGLES2Cache
   EndIf
-  List M6R6:cache >M6R6:results/5-cache-list.txt
+  List M6R6:cache ALL >M6R6:results/5-cache-list.txt
   Copy M6R6:cache M6R6:results/cache ALL QUIET
   Echo "step 5 done" >>M6R6:results/00-progress.txt
 EndIf

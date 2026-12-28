@@ -25,7 +25,6 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 RES=$HERE/results
 WREPO=$(echo "$REPO" | sed -E 's#^/([a-z])/#/mnt/\1/#')
-STAND_IN='v3dglslc stand-in: the programs are compiled on the PC (tools/compile_bridge)'
 # Inside WSL everything is here, amigent-ctl from a venv in the Linux home (no
 # Python needed on Windows); from Git Bash the builds are WSL's and amigent-ctl
 # is Windows'.
@@ -69,6 +68,10 @@ need() {
 }
 in_wsl pgrep -f compile_bridge.py > /dev/null ||
     { echo "no compile_bridge.py running: start python3 tools/compile_bridge/compile_bridge.py in WSL first"; exit 1; }
+# The library keeps each compiler's programs in a drawer of its own, by the stamp in its file: the
+# stand-in carries the PC compiler's checksum as its stamp, so a rebuilt one there starts a new drawer.
+STAMP=$(in_wsl sh -c 'cksum < "${V3DGLSLC:-$HOME/ogles2-build-pi3/v3dglslc/host/v3dglslc}"' | tr -d '\r' | tr ' ' -)
+STAND_IN="v3dglslc stand-in: the programs are compiled on the PC (tools/compile_bridge) \$V3DGLSLC-STAMP:pc-$STAMP\$"
 need mkdir "$BRIDGE" > /dev/null 2>&1
 need put "$REMOTE" "$BRIDGE/v3dglslc-remote" > /dev/null
 printf '%s\n' "$STAND_IN" > "$HERE/out/v3dglslc-stand-in"
@@ -128,7 +131,7 @@ for t in "$@"; do
     # files the packages' memory checks would count as the library's): a
     # drawer on the station's disk, emptied first, assigned for this run.
     need mkdir "$CACHE" > /dev/null 2>&1
-    need run -t 60 "Delete \"$CACHE/#?\" QUIET" > /dev/null
+    need run -t 300 "Delete \"$CACHE/#?\" ALL QUIET" > /dev/null
     need run -t 30 "Assign OGLES2Cache: \"$CACHE\"" > /dev/null
     stamp=$(date +%Y%m%d-%H%M%S)
     # A long batch (keep-bin): each run a new package cache/. Its script keeps every program compiled

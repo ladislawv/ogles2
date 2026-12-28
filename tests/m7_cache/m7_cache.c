@@ -7,6 +7,12 @@
  *                             added after the first compile stay this load
  *          m7_cache NOLIMIT   ENV:OGLES2/CacheKB 0: 100 more of them all stay
  *          m7_cache UNDER     30 files of 1 KB, under the limit: they all stay
+ *          m7_cache OTHER     60 old files in the compiler's own drawer, 60 newer ones in
+ *                             another compiler's, the limit 64 KB: the other's go first,
+ *                             its drawer with them, then the oldest of its own
+ *          m7_cache DRAWER    a compile leaves its files in OGLES2Cache:<id>/<digit>/, the
+ *                             next link of the same sources reads them there; a file from
+ *                             before those drawers is not read (the same name, no program)
  * The library must be freshly loaded (Avail FLUSH), and OGLES2Cache: assigned to an
  * empty drawer of this test's (Run-M1). Each compiles a program of its own: its
  * sources differ, so that no earlier run's file answers it.
@@ -33,6 +39,7 @@ static void check(int ok, const char *what)
 }
 
 /* A file of the cache's kind, its date `age` days back (the larger, the older). */
+static const char *in_drawer = ""; /* "<id>/0/": the fakes' names begin with 0 */
 static int make_fake(int series, int i, int age, const char *suffix)
 {
     char path[64];
@@ -40,7 +47,7 @@ static int make_fake(int series, int i, int age, const char *suffix)
     struct DateStamp d;
     BPTR f;
     int ok;
-    sprintf(path, "OGLES2Cache:%012x%012x%s", series, i, suffix);
+    sprintf(path, "OGLES2Cache:%s%012x%012x%s", in_drawer, series, i, suffix);
     if (!(f = Open((STRPTR)path, MODE_NEWFILE)))
         return 0;
     ok = Write(f, kb, sizeof(kb)) == (LONG)sizeof(kb);
@@ -54,11 +61,60 @@ static int fake_exists(int series, int i)
 {
     char path[64];
     BPTR l;
-    sprintf(path, "OGLES2Cache:%012x%012x.vc4p", series, i);
+    sprintf(path, "OGLES2Cache:%s%012x%012x.vc4p", in_drawer, series, i);
     if (!(l = Lock((STRPTR)path, ACCESS_READ)))
         return 0;
     UnLock(l);
     return 1;
+}
+
+/* The compiler's drawer in OGLES2Cache:, made by an earlier compile (8 hex digits); "" if there
+ * is none, or more than one beside `not`. */
+static void own_drawer(char *id, const char *not)
+{
+    struct FileInfoBlock *fib = AllocDosObject(DOS_FIB, 0);
+    BPTR l = Lock((STRPTR)"OGLES2Cache:", ACCESS_READ);
+    int n = 0;
+    id[0] = 0;
+    if (fib && l && Examine(l, fib))
+        while (ExNext(l, fib))
+            if (fib->fib_DirEntryType > 0 && strlen((char *)fib->fib_FileName) == 8 &&
+                strspn((char *)fib->fib_FileName, "0123456789abcdefABCDEF") == 8 && strcmp((char *)fib->fib_FileName, not)) {
+                strcpy(id, (char *)fib->fib_FileName);
+                n++;
+            }
+    if (n > 1)
+        id[0] = 0;
+    if (l)
+        UnLock(l);
+    FreeDosObject(DOS_FIB, fib);
+}
+
+/* The files in a compiler's drawer, all 16 of its own; *ext: those that end so. */
+static int drawer_files(const char *id, const char *ext, int *with, char *first)
+{
+    struct FileInfoBlock *fib = AllocDosObject(DOS_FIB, 0);
+    char path[64];
+    int d, n = 0;
+    *with = 0;
+    for (d = 0; d < 16 && fib; d++) {
+        BPTR l;
+        sprintf(path, "OGLES2Cache:%s/%x", id, d);
+        if (!(l = Lock((STRPTR)path, ACCESS_READ)))
+            continue;
+        if (Examine(l, fib))
+            while (ExNext(l, fib)) {
+                const char *f = (const char *)fib->fib_FileName;
+                n++;
+                if (strlen(f) > 5 && !strcmp(f + strlen(f) - 5, ext)) {
+                    if (!(*with)++ && first)
+                        strcpy(first, f);
+                }
+            }
+        UnLock(l);
+    }
+    FreeDosObject(DOS_FIB, fib);
+    return n;
 }
 
 static int plain_file(const char *name)
@@ -169,6 +225,66 @@ int main(int argc, char **argv)
         check(ok, "the test's files made");
         check(compile_one("m7_cache nolimit"), "a program compiled");
         expect_series(3, 100, 0, "with the limit 0");
+    } else if (!strcmp(mode, "OTHER")) {
+        char id[32], own[32], path[64];
+        BPTR l;
+        /* Run after a compile by an earlier load: the drawer it left is the compiler's */
+        own_drawer(id, "deadbeef");
+        check(id[0] != 0, "the compiler has a drawer in OGLES2Cache:");
+        sprintf(own, "%s/0/", id);
+        sprintf(path, "OGLES2Cache:%s/0", id);
+        if ((l = CreateDir((STRPTR)path)) != 0) /* it may be there */
+            UnLock(l);
+        if ((l = CreateDir((STRPTR)"OGLES2Cache:deadbeef")) != 0)
+            UnLock(l);
+        if ((l = CreateDir((STRPTR)"OGLES2Cache:deadbeef/0")) != 0)
+            UnLock(l);
+        in_drawer = own;
+        for (i = 0; i < 60 && ok; i++)
+            ok = make_fake(5, i, 500 - i, ".vc4p");
+        in_drawer = "deadbeef/0/";
+        for (i = 0; i < 60 && ok; i++)
+            ok = make_fake(6, i, 70 - i, ".v3dp");
+        check(ok, "the test's files made");
+        check(compile_one("m7_cache other"), "a program compiled");
+        l = Lock((STRPTR)"OGLES2Cache:deadbeef", ACCESS_READ);
+        check(!l, "another compiler's drawer goes, its files newer or not");
+        if (l)
+            UnLock(l);
+        in_drawer = own;
+        for (i = 0; i < 60 && !fake_exists(5, i); i++)
+            ;
+        check(i >= 12 && i <= 20, "then the oldest of its own");
+        expect_series(5, 60, i, "its own files");
+    } else if (!strcmp(mode, "DRAWER")) {
+        char id[32], a[32] = "", b[64];
+        int n1, n2, bins = 0;
+        LONG t;
+        check(compile_one("m7_cache drawer"), "a program compiled");
+        own_drawer(id, "deadbeef");
+        n1 = id[0] ? drawer_files(id, ".v3dp", &bins, a) : 0;
+        if (!bins)
+            n1 = id[0] ? drawer_files(id, ".vc4p", &bins, a) : 0;
+        sprintf(b, "its files are in the compiler's drawer (%s: %d, one a binary: %d)", id, n1, bins);
+        check(n1 >= 3 && bins == 1, b);
+        n2 = 0;
+        if (a[0]) {
+            /* the binary taken out of its drawer, to where files were before: compiled again */
+            char from[64], to[64];
+            sprintf(from, "OGLES2Cache:%s/%c/%s", id, a[0], a);
+            sprintf(to, "OGLES2Cache:%s", a);
+            n2 = Rename((STRPTR)from, (STRPTR)to) != 0;
+            check(n2, "the binary moved to where files were before");
+            aglDestroyContext(ctx); /* its programs in memory with it */
+            ctx = aglCreateContextTags2(&e, OGLES2_CCT_PISTORM_WIDTH, 64, OGLES2_CCT_PISTORM_HEIGHT, 64, TAG_DONE);
+            aglMakeCurrent(ctx);
+            check(compile_one("m7_cache drawer"), "the program links again");
+            t = (LONG)Lock((STRPTR)from, ACCESS_READ);
+            check(t != 0, "compiled again: a file beside the drawers is not read");
+            if (t)
+                UnLock((BPTR)t);
+            DeleteFile((STRPTR)to);
+        }
     } else {
         for (i = 0; i < 30 && ok; i++)
             ok = make_fake(4, i, 30 - i, ".vc4p");

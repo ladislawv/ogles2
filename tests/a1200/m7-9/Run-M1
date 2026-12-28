@@ -22,7 +22,7 @@ Assign LIBS: M7R9:libs ADD
 SetEnv OGLES2/LogFile M7R9:results/ogles2.log
 
 ; Each step on a library freshly loaded (the trim runs once a load) and an empty drawer.
-Echo "Step 1 of 3: over the limit: the oldest go."
+Echo "Step 1 of 5: over the limit: the oldest go."
 Delete M7R9:cache ALL QUIET FORCE >NIL:
 MakeDir M7R9:cache
 Assign OGLES2Cache: M7R9:cache
@@ -31,17 +31,28 @@ Avail FLUSH >NIL:
 M7R9:bin/m7_cache TRIM >M7R9:results/1-trim.txt
 List M7R9:cache >M7R9:results/1-cache.txt
 
-Echo "Step 2 of 3: the limit off: all stay."
+Echo "Step 2 of 5: the limit off: all stay."
 Delete M7R9:cache/#? ALL QUIET FORCE >NIL:
 SetEnv OGLES2/CacheKB 0
 Avail FLUSH >NIL:
 M7R9:bin/m7_cache NOLIMIT >M7R9:results/2-nolimit.txt
 
-Echo "Step 3 of 3: under the limit: all stay."
+Echo "Step 3 of 5: under the limit: all stay."
 Delete M7R9:cache/#? ALL QUIET FORCE >NIL:
 SetEnv OGLES2/CacheKB 64
 Avail FLUSH >NIL:
 M7R9:bin/m7_cache UNDER >M7R9:results/3-under.txt
+
+Echo "Step 4 of 5: another compiler's files go first."
+Avail FLUSH >NIL:
+M7R9:bin/m7_cache OTHER >M7R9:results/4-other.txt
+List M7R9:cache ALL >M7R9:results/4-cache.txt
+
+Echo "Step 5 of 5: each compiler has a drawer."
+Delete M7R9:cache/#? ALL QUIET FORCE >NIL:
+Avail FLUSH >NIL:
+M7R9:bin/m7_cache DRAWER >M7R9:results/5-drawer.txt
+List M7R9:cache ALL >M7R9:results/5-cache.txt
 
 UnSetEnv OGLES2/CacheKB
 UnSetEnv OGLES2/LogFile

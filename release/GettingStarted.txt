@@ -197,11 +197,15 @@ about 0.2 s per program, plus about 1 s when the compiler starts.
 ogles2 finds a program's binary by a hash of the two shader texts, byte
 for byte: <24 hex digits>.v3dp, looked for in a shaders/ drawer beside the
 program (PROGDIR:shaders/), then beside the program (PROGDIR:), then in
-OGLES2Cache: (or T:), else compiled now (ogles2.doc, --shaders--). Ship the
-shader records (<hash>.v3ds) from the cache in shaders/ as well: where a
-compiler is installed, glCompileShader starts it for every shader that has
-no record, binaries or not. Records are looked for in PROGDIR:shaders/
-only, not beside the program.
+the cache, else compiled now (ogles2.doc, --shaders--). The cache is
+OGLES2Cache:, where each compiler has a drawer (eight hex digits) with
+drawers 0 to f in it, by the hash's first digit; without that assign it is
+T:, with no drawers.
+
+Ship the shader records (<hash>.v3ds) from the cache in shaders/ as well:
+where a compiler is installed, glCompileShader starts it for every shader
+that has no record, binaries or not. Records are looked for in
+PROGDIR:shaders/ only, not beside the program.
 
 Rules that follow from it:
   - Keep shader sources as constant strings (as triangle_shaders.h does).
@@ -216,18 +220,20 @@ While developing: install v3dglslc; programs compile as they link, and the
 results stay in OGLES2Cache: (assign it: Install-ogles2 offers it).
 
 For release, ship the binaries so users need no compiler:
-  1. Delete your program's .v3dp files from OGLES2Cache: (or all of them).
+  1. Let the compiled files go to T:, where they are all in one place:
+     "Assign OGLES2Cache:" with nothing after it takes the assign away until
+     the next reboot. Then "Delete T:#?.(v3d?|vc4?)", and empty your
+     shaders/ drawer.
   2. Run the program once, through every effect it has, with the compiler
      installed.
-  3. Copy the new .v3dp and .v3ds files from OGLES2Cache: (sort by date)
-     into a shaders/ drawer beside the program.
-  4. Test without the compiler: rename LIBS:v3dglslc, Avail FLUSH, run.
-     A missing binary fails the link; its shaders' sources are then in
-     T:ogles2_missing_shaders.txt.
-  5. Test with the compiler, from an empty cache: put LIBS:v3dglslc back,
-     delete OGLES2Cache:#?.v3ds (or T:#?.v3ds), Avail FLUSH, run. The
-     compiler must not start (Status lists no v3dglslc): a shader without
-     a record would start it.
+  3. Copy the new files into a shaders/ drawer beside the program:
+     "Copy T:#?.(v3d?|vc4?) shaders/".
+  4. Test without the compiler: "Delete T:#?.(v3d?|vc4?)" again, rename
+     LIBS:v3dglslc, Avail FLUSH, run. A missing binary fails the link; its
+     shaders' sources are then in T:ogles2_missing_shaders.txt.
+  5. Test with the compiler, T: still without those files: put
+     LIBS:v3dglslc back, Avail FLUSH, run. The compiler must not start
+     (Status lists no v3dglslc): a shader without a record would start it.
 A .v3dw or .v3da file next to a .v3dp (programs that sample float or depth
 textures, or use alpha to coverage) belongs with it: ship it too.
 
@@ -237,9 +243,9 @@ blending, texture formats and vertex formats in the shader, so a program
 has a variant for each combination of them it draws with. The link compiles
 the usual first draw's; the compiler makes the others as the draws need
 them and adds them to the .vc4k. So for the Pi 3:
-  1. to 3. as above, on a Pi 3 (or run the steps once on each Pi). Take
-     the .vc4p AND the .vc4k files, after running through every effect:
-     a state the run did not show has no variant in them.
+  1. to 3. as above, on a Pi 3 (or run the steps once on each Pi). Both
+     the .vc4p AND the .vc4k files are needed, after running through every
+     effect: a state the run did not show has no variant in them.
   4. Test without the compiler as above. A draw whose variant is missing
      uses the closest one and logs it ("closest" in the log): its colours
      or blending may be wrong. Run that effect with the compiler, take the

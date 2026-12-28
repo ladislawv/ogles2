@@ -220,7 +220,8 @@ It asks before each step:
 - makes the drawer SYS:OGLES2Cache and adds "Assign OGLES2Cache:
   SYS:OGLES2Cache" to S:User-Startup, so compiled shaders are kept
   across reboots (optional; without it they are kept in T: until the
-  next reboot);
+  next reboot), and deletes the files an older release left there, which
+  are not used any more;
 - copies OGLES2Log to C: (optional).
 
 "Execute Install-ogles2 ALL" does all four without asking.
@@ -271,12 +272,14 @@ GLSL text: .v3dp on the Pi 4, .vc4p on the Pi 3) in the program's
 shaders/ drawer, beside the program, or in OGLES2Cache: (or T:). When
 there is none, the compiler v3dglslc compiles it (about 0.2 s per
 program; its first start takes about a second) and the result goes into
-OGLES2Cache:, so the next run needs no compiler.
+OGLES2Cache:, so the next run needs no compiler. Each compiler has a
+drawer of its own there: after v3dglslc is replaced, every program
+compiles once more, and nothing has to be deleted by hand.
 
 The cache does not grow without end: over 64 MB or 8192 files, the
 first compile after ogles2.library is loaded removes the oldest of its
-files, down to 3/4 of the limit, and a program that needs one again
-compiles it again. To set the size in KB (in S:User-Startup, to keep
+files, those of replaced compilers first, down to 3/4 of the limit, and
+a program that needs one again compiles it again. To set the size in KB (in S:User-Startup, to keep
 it; 0 turns this off):
 
     SetEnv OGLES2/CacheKB 200000

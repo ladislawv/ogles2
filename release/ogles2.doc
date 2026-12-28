@@ -172,8 +172,11 @@ ogles2.library/--shaders--                         ogles2.library/--shaders--
        2. PROGDIR:shaders/<hash>.v3dp, then PROGDIR:<hash>.v3dp: a binary
           the program ships in a shaders/ drawer beside itself, or beside
           itself;
-       3. OGLES2Cache:<hash>.v3dp (when that assign exists), else
-          T:<hash>.v3dp: binaries compiled before;
+       3. OGLES2Cache:<compiler>/<d>/<hash>.v3dp (when that assign exists;
+          <compiler> eight hexadecimal digits naming the installed
+          v3dglslc, <d> the hash's first digit), else T:<hash>.v3dp:
+          binaries compiled before. A new v3dglslc starts a cache drawer of
+          its own: binaries another compiler made are not used;
        4. the compiler, if found: LIBS:v3dglslc, else PROGDIR:libs/v3dglslc,
           else PROGDIR:v3dglslc. It compiles the program into the cache of
           step 3 (about 0.2 s per program; its first start takes about a
@@ -187,8 +190,9 @@ ogles2.library/--shaders--                         ogles2.library/--shaders--
        compile them on a PC with the offline compiler (the source
        distribution's tools/v3dglslc, v3dp/split_shaders.py and
        v3dp/v3dp_hashname.py name them), or run the program once with the
-       compiler installed and take the files from OGLES2Cache:. Any change
-       to a shader's text, a space included, gives another hash.
+       compiler installed and take the files from the cache
+       (GettingStarted.txt, section 5, has the steps). Any change to a
+       shader's text, a space included, gives another hash.
 
        glCompileShader compiles in the compiler's front end and reports
        real errors when the compiler is there; without it, it only records
@@ -198,7 +202,7 @@ ogles2.library/--shaders--                         ogles2.library/--shaders--
        that ships its binaries and runs where a compiler may be installed
        should ship these records too, in the same shaders/ drawer:
        glCompileShader looks in PROGDIR:shaders/, then in the cache. Take
-       them from OGLES2Cache: with the binaries, or write them on a PC with
+       them from the cache with the binaries, or write them on a PC with
        the source distribution's v3dp/v3ds_record.py.
 
        glGetProgramBinaryOES returns the .v3dp file
@@ -221,9 +225,15 @@ ogles2.library/--shaders--                         ogles2.library/--shaders--
        this) to keep compiled programs across reboots; without it they go
        to T:, and are compiled again after the next reboot.
 
+       Each compiler has a drawer of its own in it (see 3 above), so after
+       v3dglslc is replaced every program compiles once more. Files lying
+       directly in OGLES2Cache: are an older ogles2.library's and are not
+       read any more; Install-ogles2 offers to delete them.
+
        The cache has a limit: 64 MB and 8192 files. The first compile after
        the library is loaded looks, and when the cache is over either it
-       removes the oldest files by date, down to 3/4 of both. A program that
+       removes the oldest files by date, down to 3/4 of both, those of
+       other compilers and older libraries first. A program that
        needs a removed file compiles it again. Only the library's own files
        are touched (24 hexadecimal digits and .v3dp, .v3dw, .v3da, .v3ds,
        .vc4p or .vc4k), never PROGDIR: or a shaders/ drawer.

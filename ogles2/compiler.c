@@ -55,11 +55,43 @@ BOOL ogles2_cache_assigned(void)
     return assign_exists("OGLES2Cache");
 }
 
-/* Where compiled programs go: OGLES2Cache: if assigned (kept), else T:
- * (until the next reboot). */
-const char *ogles2_cache_dir(void)
+static void make_dir(const char *path)
 {
-    return ogles2_cache_assigned() ? "OGLES2Cache:" : "T:";
+    BPTR l;
+    if ((l = Lock((STRPTR)path, SHARED_LOCK)) != 0 || (l = CreateDir((STRPTR)path)) != 0)
+        UnLock(l);
+}
+
+/* Where compiled programs go, those whose name begins with hex digit `d`:
+ * OGLES2Cache:<compiler>/<d>/ if that assign exists (kept), its drawers made
+ * when missing; else T: (until the next reboot). <compiler> is the compiler's
+ * id (ogles2_compiler_id, 8 hex digits): a file made by another compiler, whose
+ * faults this one may have fixed, is in a drawer of its own and never read for
+ * this one (since 2026-12-28; before, the cache had to be emptied by hand). 16
+ * drawers in it: a lookup in one of tens of thousands of files is slow. Without
+ * a compiler OGLES2Cache: itself, where the files were before. Into `buf`
+ * (OGLES2_CACHE_DIR bytes). ogles3's, 939f6ff. */
+const char *ogles2_cache_dir(char *buf, char d)
+{
+    static BOOL told;
+    ULONG id;
+    if (!ogles2_cache_assigned())
+        return "T:";
+    if (!(id = ogles2_compiler_id()))
+        return "OGLES2Cache:";
+    ogles2_format(buf, OGLES2_CACHE_DIR, "OGLES2Cache:%08lx", id);
+    make_dir(buf);
+    buf[20] = '/';
+    buf[21] = d;
+    buf[22] = 0;
+    make_dir(buf);
+    buf[22] = '/';
+    buf[23] = 0;
+    if (!told) {
+        told = TRUE;
+        ogles2_log("compiler: the cache is OGLES2Cache:%08lx/", id);
+    }
+    return buf;
 }
 
 /* The compiler (compiler_where's first): its size and build stamp, hashed
@@ -202,16 +234,28 @@ static BOOL start_server(void)
  * cache is at 3/4 of both. Only this library's own files (24 hex digits and one of
  * its extensions); never PROGDIR:. A file removed is compiled again if it is needed.
  * Bounded, so a first compile never waits long: CACHE_MAX_SCAN files are looked at
- * and CACHE_MAX_DELETE removed, the next load going on from there. */
+ * and CACHE_MAX_DELETE removed, the next load going on from there. In OGLES2Cache:
+ * it looks through every compiler's drawer (<id>/<d>/) and at the files beside them,
+ * from before those drawers: what this compiler did not make goes first. */
 #define CACHE_KB         (64UL * 1024)
 #define CACHE_MAX_FILES  8192UL
 #define CACHE_MAX_SCAN   16384UL
 #define CACHE_MAX_DELETE 2048UL
+#define CACHE_MAX_IDS    32UL   /* compilers' drawers looked through */
+#define CACHE_OWN        0x80000000UL /* in a file's age: this compiler's (dates reach it in 2046) */
 
 struct cache_file
 {
     ULONG age, size;
-    char name[32];
+    UBYTE where;    /* 0: the cache's own drawer; else 1 + the number of its compiler's */
+    char name[31];
+};
+
+struct cache_list
+{
+    struct cache_file *f;
+    ULONG n, kb;
+    ULONG ids, id[CACHE_MAX_IDS];
 };
 
 static BOOL cache_trimmed;
@@ -240,25 +284,84 @@ static ULONG cache_limit_kb(void)
     return i ? v : CACHE_KB;
 }
 
+/* A compiler's drawer: 8 hex digits, nothing more; its id, 0 if it is none.
+ * In capitals as exec's RawDoFmt writes %lx (the file system takes both). */
+static ULONG cache_id_name(const char *n)
+{
+    ULONG id = 0, i;
+    for (i = 0; i < 8; i++) {
+        if (n[i] >= '0' && n[i] <= '9')
+            id = id << 4 | (ULONG)(n[i] - '0');
+        else if (n[i] >= 'a' && n[i] <= 'f')
+            id = id << 4 | (ULONG)(n[i] - 'a' + 10);
+        else if (n[i] >= 'A' && n[i] <= 'F')
+            id = id << 4 | (ULONG)(n[i] - 'A' + 10);
+        else
+            return 0;
+    }
+    return n[8] ? 0 : id;
+}
+
+/* The library's files in one drawer, into `c`; with `ids` the compilers' drawers in it too. */
+static void cache_scan(struct cache_list *c, struct FileInfoBlock *fib, const char *path, UBYTE where, ULONG own, BOOL ids)
+{
+    BPTR lock = Lock((STRPTR)path, ACCESS_READ);
+    ULONG id;
+    if (!lock)
+        return;
+    if (Examine(lock, fib))
+        while (c->n < CACHE_MAX_SCAN && ExNext(lock, fib)) {
+            const char *name = (const char *)fib->fib_FileName;
+            struct cache_file *f = &c->f[c->n];
+            if (fib->fib_DirEntryType >= 0) {
+                if (ids && c->ids < CACHE_MAX_IDS && (id = cache_id_name(name)) != 0)
+                    c->id[c->ids++] = id;
+                continue;
+            }
+            if (!cache_file_name(name))
+                continue;
+            f->age = own | ((ULONG)fib->fib_Date.ds_Days * 86400UL + (ULONG)fib->fib_Date.ds_Minute * 60UL +
+                            (ULONG)fib->fib_Date.ds_Tick / TICKS_PER_SECOND);
+            f->size = (ULONG)fib->fib_Size;
+            f->where = where;
+            strcpy(f->name, name);
+            c->kb += (f->size + 1023) / 1024;
+            c->n++;
+        }
+    UnLock(lock);
+}
+
+/* The drawer of a compiler's files that begin with digit d (0: that of them all). */
+static void cache_id_dir(char *path, ULONG id, char d)
+{
+    ogles2_format(path, OGLES2_CACHE_DIR, "OGLES2Cache:%08lx", id);
+    if (d) {
+        path[20] = '/';
+        path[21] = d;
+        path[22] = 0;
+    }
+}
+
 static void cache_trim_now(ULONG limit_kb)
 {
-    const char *dir = ogles2_cache_dir();
+    static const char digits[] = "0123456789abcdef";
+    const char *dir = ogles2_cache_assigned() ? "OGLES2Cache:" : "T:";
     struct FileInfoBlock *fib = AllocDosObject(DOS_FIB, 0);
+    struct cache_list *c = AllocVec(sizeof(*c), MEMF_ANY | MEMF_CLEAR);
     struct cache_file *f = AllocVec(CACHE_MAX_SCAN * sizeof(*f), MEMF_ANY);
-    ULONG n = 0, kb = 0, keep_files = CACHE_MAX_FILES / 4 * 3, keep_kb = limit_kb / 4 * 3, gap, i, j, gone = 0, gone_kb = 0;
-    BPTR lock;
-    if (fib && f && (lock = Lock((STRPTR)dir, ACCESS_READ)) != 0) {
-        if (Examine(lock, fib))
-            while (n < CACHE_MAX_SCAN && ExNext(lock, fib))
-                if (fib->fib_DirEntryType < 0 && cache_file_name((const char *)fib->fib_FileName)) {
-                    f[n].age = (ULONG)fib->fib_Date.ds_Days * 86400UL + (ULONG)fib->fib_Date.ds_Minute * 60UL +
-                               (ULONG)fib->fib_Date.ds_Tick / TICKS_PER_SECOND;
-                    f[n].size = (ULONG)fib->fib_Size;
-                    strcpy(f[n].name, (const char *)fib->fib_FileName);
-                    kb += (f[n].size + 1023) / 1024;
-                    n++;
-                }
-        UnLock(lock);
+    ULONG n, kb, keep_files = CACHE_MAX_FILES / 4 * 3, keep_kb = limit_kb / 4 * 3, gap, i, j, gone = 0, gone_kb = 0;
+    char path[OGLES2_CACHE_DIR + 32];
+    if (fib && c && f) {
+        BOOL assigned = dir[0] == 'O';
+        c->f = f;
+        cache_scan(c, fib, dir, 0, assigned ? 0 : CACHE_OWN, assigned);
+        for (i = 0; i < c->ids; i++)
+            for (j = 0; j < 16; j++) {
+                cache_id_dir(path, c->id[i], digits[j]);
+                cache_scan(c, fib, path, (UBYTE)(i + 1), c->id[i] == compiler_id ? CACHE_OWN : 0, FALSE);
+            }
+        n = c->n;
+        kb = c->kb;
         if (n > CACHE_MAX_FILES || kb > limit_kb) {
             /* oldest first (Shell's sort: no C library here) */
             for (gap = n / 2; gap; gap /= 2)
@@ -269,8 +372,11 @@ static void cache_trim_now(ULONG limit_kb)
                     f[j] = t;
                 }
             for (i = 0; i < n && gone < CACHE_MAX_DELETE && (n - gone > keep_files || kb - gone_kb > keep_kb); i++) {
-                char path[64];
-                strcpy(path, dir);
+                if (f[i].where) {
+                    cache_id_dir(path, c->id[f[i].where - 1], f[i].name[0]);
+                    strcat(path, "/");
+                } else
+                    strcpy(path, dir);
                 strcat(path, f[i].name);
                 if (DeleteFile((STRPTR)path)) { /* a file in use stays */
                     gone++;
@@ -279,10 +385,22 @@ static void cache_trim_now(ULONG limit_kb)
             }
             ogles2_log("compiler: the cache %s held %ld files, %ld KB (limit %ld KB): the %ld oldest removed, %ld KB",
                        (ULONG)dir, n, kb, limit_kb, gone, gone_kb);
+            /* another compiler's drawers, those now empty (a full one stays: DOS refuses) */
+            for (i = 0; i < c->ids; i++)
+                if (c->id[i] != compiler_id) {
+                    for (j = 0; j < 16; j++) {
+                        cache_id_dir(path, c->id[i], digits[j]);
+                        DeleteFile((STRPTR)path);
+                    }
+                    cache_id_dir(path, c->id[i], 0);
+                    DeleteFile((STRPTR)path);
+                }
         }
     }
     if (f)
         FreeVec(f);
+    if (c)
+        FreeVec(c);
     if (fib)
         FreeDosObject(DOS_FIB, fib);
 }

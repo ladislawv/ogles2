@@ -89,6 +89,26 @@ Else
   Echo ";END ogles2" >>S:User-Startup
   Echo "  S:User-Startup made."
 EndIf
+; Up to 1.5 beta 3 the compiled shaders lay directly in the drawer. They are
+; not read any more: each compiler has a drawer of its own in it now.
+List >T:ogles2-old SYS:OGLES2Cache PAT "#?.(v3d?|vc4?)" FILES LFORMAT "old"
+Search >NIL: T:ogles2-old "old" QUIET
+If WARN
+  Skip oldgone
+EndIf
+If "{ALL}" EQ ""
+  Echo "The files an older release compiled are not used any more."
+  Ask "Delete them? (y/n)"
+  If NOT WARN
+    Skip oldgone
+  EndIf
+EndIf
+Delete >NIL: "SYS:OGLES2Cache/#?.(v3d?|vc4?)" FORCE QUIET
+Echo "  The older release's compiled shaders are deleted."
+Lab oldgone
+If EXISTS T:ogles2-old
+  Delete >NIL: T:ogles2-old QUIET
+EndIf
 
 ; ---- OGLES2Log
 Lab log
