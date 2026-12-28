@@ -6,7 +6,9 @@
  * Here the same states are described as the backend will see them, our
  * records built, and each must be one of the file's keys byte for byte
  * (a vertex key without its fs_inputs, which the compiler fills); and every
- * key in the files must be one of ours.
+ * key in the files must be one of ours. The keys that build adds itself for
+ * the emulations (vc4core/emu_keys.c: emu.keys, flat_emu.keys) are looked up
+ * too: Mesa's compiler must have kept each as it was given.
  *   bash tests/pi3/keys/build.sh   (in WSL, after tests/pi3/vc4core/build.sh)
  *
  * MIT licence (LICENSE, like the rest of tests/).
@@ -111,6 +113,30 @@ static void expect(struct file *f, const char *what, const unsigned char *rec, i
     }
 }
 
+/* The records of a key file (emu_keys.c's), each among the variants */
+static void emulated(struct file *f, const char *name)
+{
+    unsigned char r[VC4_KEY_FS_BYTES > VC4_KEY_VS_BYTES ? VC4_KEY_FS_BYTES : VC4_KEY_VS_BYTES];
+    char path[512], what[64];
+    FILE *fp;
+    int n = 0;
+    snprintf(path, sizeof path, "%s/../%s", dir, name);
+    if (!(fp = fopen(path, "rb"))) {
+        printf("%s: cannot open\n", path);
+        failures++;
+        return;
+    }
+    while (fread(r, 1, 4, fp) == 4) {
+        int vertex = u32(r) != 4;
+        size_t len = (vertex ? VC4_KEY_VS_BYTES : VC4_KEY_FS_BYTES) - 4;
+        if (fread(r + 4, 1, len, fp) != len)
+            break;
+        snprintf(what, sizeof what, "%s, record %d (%s)", name, ++n, vertex ? "vertex" : "fragment");
+        expect(f, what, r, vertex);
+    }
+    fclose(fp);
+}
+
 static void unused(struct file *f, const char *name)
 {
     int k;
@@ -213,6 +239,7 @@ int main(int argc, char **argv)
         vc4_key_fs(r, &fs, 0), expect(&f, "lines", r, 0);
         vs = vs_of(1, vec3);
         vc4_key_vs(r, &vs, 0), expect(&f, "vertex: vec3 floats", r, 1);
+        emulated(&f, "flat_emu.keys");
         unused(&f, "flat-flat");
     } else
         failures++;
@@ -272,6 +299,7 @@ int main(int argc, char **argv)
         }
         vs = vs_of(2, a);
         vc4_key_vs(r, &vs, 0), expect(&f, "vertex: vec2, vec2 floats", r, 1);
+        emulated(&f, "emu.keys");
         unused(&f, "texture-texture");
     } else
         failures++;
