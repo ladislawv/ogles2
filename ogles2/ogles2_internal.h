@@ -679,6 +679,7 @@ struct OGLES2Context
                                      * (OGLES2_DISCARD_COLOR: fbo.c, frame.c): its next job does not load it */
     BOOL swap_preserve;             /* OGLES2_CCT_PISTORM_SWAP_BEHAVIOR: aglSwapBuffers keeps the colour;
                                      * otherwise it discards it, as above (frame.c, context.c) */
+    ULONG t_draw;                   /* the clock at the draw's start, when timed (OGLES2_PROBE_TIMED) */
 };
 
 #define OGLES2_DISCARD_COLOR   1
@@ -712,6 +713,10 @@ struct OGLES2Context
 #define OGLES2_PROBE_CPU_UPLOAD 512UL /* U: texture uploads tiled by the CPU, not the TFU (texture.c) */
 #define OGLES2_PROBE_CPU_COPY 1024UL /* K: glCopyTex* through the CPU, not drawn by the GPU (copy.c) */
 /* The Pi 3 port's measurement (docs/PI3_PLAN.md §4.2, P2): */
+#define OGLES2_PROBE_DRAW_TIME 16384UL /* W: draws' and uploads' time summed (two clock reads each; P does it too) */
+/* The draws and uploads timed (draw.c, buffer.c, texture.c): two reads of
+ * the Pi's timer are about 0.3 us a call (ogles3's drawbench, 2026-12-17). */
+#define OGLES2_PROBE_TIMED (OGLES2_PROBE_DRAW_TIME | OGLES2_PROBE_PERIODIC)
 #define OGLES2_PROBE_VC4KEYS 2048UL /* V: log the distinct VC4 shader keys each program's draws need (vc4keys.c) */
 #define OGLES2_PROBE_NO_MS_SAVE 8192UL /* X: 4x MSAA samples not kept across a mid-frame flush, as until 1.5-beta3 (job.c) */
 #define OGLES2_PROBE_VC4RECORDS 4096UL /* R: write each program's VC4 key records to T:ogles2-vc4keys/ for the
@@ -1008,6 +1013,12 @@ void ogles2_error(struct OGLES2Context *ctx, GLenum error);
 static inline BOOL ogles2_context_valid(struct OGLES2Context *ctx)
 {
     return ctx && ctx->magic == OGLES2_CONTEXT_MAGIC;
+}
+/* An upload's time summed for the log (glBuffer(Sub)Data, glTex(Sub)Image2D):
+ * only with probe W or P, as a draw's (draw.c's draw_clock_start). */
+static inline BOOL ogles2_upload_timed(struct OGLES2Context *ctx)
+{
+    return ogles2_context_valid(ctx) && __builtin_expect((ctx->probe & OGLES2_PROBE_TIMED) != 0, 0);
 }
 
 /* ---- device (device.c) ----

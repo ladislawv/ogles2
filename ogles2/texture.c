@@ -1619,14 +1619,15 @@ static void set_level(struct OGLES2Context *ctx, struct OGLES2Texture *t, int k,
     }
 }
 
-/* Timed for probe P (frame.c). */
+/* Timed only with probe W or P (ogles2_upload_timed). */
 void ogles2_glTexImage2D(struct OGLES2Context *ctx, GLenum target, GLint level, GLint internalformat,
                          GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type,
                          const void *pixels)
 {
-    ULONG t0 = ogles2_clock_us();
+    BOOL timed = ogles2_upload_timed(ctx);
+    ULONG t0 = timed ? ogles2_clock_us() : 0;
     tex_image(ctx, target, level, internalformat, width, height, border, format, type, pixels);
-    if (ogles2_context_valid(ctx))
+    if (timed && ogles2_context_valid(ctx))
         ctx->sum_teximage += (double)(ULONG)(ogles2_clock_us() - t0);
 }
 
@@ -1694,14 +1695,15 @@ static void tex_sub_image(struct OGLES2Context *ctx, GLenum target, GLint level,
         ogles2_error(ctx, GL_OUT_OF_MEMORY);
 }
 
-/* Timed for probe P (frame.c). */
+/* Timed only with probe W or P (ogles2_upload_timed). */
 void ogles2_glTexSubImage2D(struct OGLES2Context *ctx, GLenum target, GLint level, GLint xoffset,
                             GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type,
                             const void *pixels)
 {
-    ULONG t0 = ogles2_clock_us();
+    BOOL timed = ogles2_upload_timed(ctx);
+    ULONG t0 = timed ? ogles2_clock_us() : 0;
     tex_sub_image(ctx, target, level, xoffset, yoffset, width, height, format, type, pixels);
-    if (ogles2_context_valid(ctx))
+    if (timed && ogles2_context_valid(ctx))
         ctx->sum_teximage += (double)(ULONG)(ogles2_clock_us() - t0);
 }
 

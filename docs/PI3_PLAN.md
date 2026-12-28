@@ -2708,6 +2708,9 @@ Done, each with its figures on the Pi 4 card (`drawbench`, ns a draw or call, be
   (`ogles2-perf-1-20261228-145959`). The ranges are found by the buffer's own number (`uid`), the place, the count and the type
   (`range_find`, `draw.c`); 57 KB a context, from its first draw from an element buffer on. Not used while the buffer is mapped. The
   packages m10-1, m4-1, m5-1, m6-6 and m7-5 pass, m2-5's pictures are identical.
+- **Clock reads, done (2026-12-28).** About 0.35 us less a draw (`draw_same` 6,856 -> 6,534, `draw_static_indexed` 5,050 -> 4,713) and
+  0.13 us an upload (`glBufferSubData` of 960 bytes 891 -> 765); `ogles2-perf-1-20261228-150350` and `-150506`. The log's line "timing: per
+  frame N draws" gives their time and the uploads' only with probe `W` (new) or `P`. m10-1, m4-1, m1-5 pass.
 
 The tag for contexts shared within one task (`OGLES3_CCT_PISTORM_SHARE_ONE_TASK`, about 0.5 us a call) is left out until a program
 needs it.

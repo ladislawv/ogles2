@@ -479,6 +479,24 @@ static int column_slot(const struct OGLES2ImageAttrib *at, int k)
     return at->slot + n;
 }
 
+/* A draw's time, summed for the log's "us in them" (context.c, frame.c)
+ * only with probe W or P. The sum out of line: inline it grew the draw's
+ * functions until GCC no longer inlined them (ogles3, 2026-12-17). */
+static __attribute__((noinline)) void draw_clock_add(struct OGLES2Context *ctx)
+{
+    ctx->sum_draw += (double)(ULONG)(ogles2_clock_us() - ctx->t_draw);
+}
+static inline void draw_clock_start(struct OGLES2Context *ctx)
+{
+    if (__builtin_expect(ctx->probe & OGLES2_PROBE_TIMED, 0))
+        ctx->t_draw = ogles2_clock_us();
+}
+static inline void draw_clock_end(struct OGLES2Context *ctx)
+{
+    if (__builtin_expect(ctx->probe & OGLES2_PROBE_TIMED, 0))
+        draw_clock_add(ctx);
+}
+
 /* Every enabled array the program reads has data, and a buffer's holds
  * vertices [0, end) (GLES2 leaves reading past it undefined: not drawn). */
 static BOOL arrays_ok(struct OGLES2Context *ctx, const struct OGLES2Program *p, ULONG end,
@@ -511,11 +529,11 @@ static BOOL arrays_ok(struct OGLES2Context *ctx, const struct OGLES2Program *p, 
 
 void ogles2_glDrawArrays(struct OGLES2Context *ctx, GLenum mode, GLint first, GLsizei count)
 {
-    ULONG t0 = ogles2_clock_us();
     struct OGLES2Program *p;
 
     if (!ogles2_context_valid(ctx))
         return;
+    draw_clock_start(ctx);
     mark(ctx, -1);
     if (mode > GL_TRIANGLE_FAN) {
         ogles2_error(ctx, GL_INVALID_ENUM);
@@ -534,7 +552,7 @@ void ogles2_glDrawArrays(struct OGLES2Context *ctx, GLenum mode, GLint first, GL
         return;
     draw_arrays(ctx, p, mode, first, count, 0);
     ctx->n_draws++;
-    ctx->sum_draw += (double)(ULONG)(ogles2_clock_us() - t0);
+    draw_clock_end(ctx);
 }
 
 static inline ULONG ir_set(const void *ptr, GLsizei count)
@@ -600,10 +618,11 @@ static void draw_elements(struct OGLES2Context *ctx, GLenum mode, GLsizei count,
     struct OGLES2Program *p;
     struct OGLES2Elements el;
     struct index_range *ir = 0;
-    ULONG lo = ~0UL, hi = 0, k, t0 = ogles2_clock_us();
+    ULONG lo = ~0UL, hi = 0, k;
 
     if (!ogles2_context_valid(ctx))
         return;
+    draw_clock_start(ctx);
     mark(ctx, -1);
     if (mode > GL_TRIANGLE_FAN ||
         (type != GL_UNSIGNED_BYTE && type != GL_UNSIGNED_SHORT && type != GL_UNSIGNED_INT)) {
@@ -742,7 +761,7 @@ range_known:
     el.min = lo - (ULONG)basevertex; /* the indices' own smallest */
     draw_arrays(ctx, p, mode, (GLint)lo, (GLsizei)(hi - lo + 1), &el);
     ctx->n_draws++;
-    ctx->sum_draw += (double)(ULONG)(ogles2_clock_us() - t0);
+    draw_clock_end(ctx);
 }
 
 void ogles2_glDrawElements(struct OGLES2Context *ctx, GLenum mode, GLsizei count, GLenum type,

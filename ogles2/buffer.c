@@ -395,13 +395,14 @@ static void buffer_data(struct OGLES2Context *ctx, GLenum target, GLsizeiptr siz
     changed_all(b);
 }
 
-/* Timed for probe P (frame.c). */
+/* Timed only with probe W or P (ogles2_upload_timed). */
 void ogles2_glBufferData(struct OGLES2Context *ctx, GLenum target, GLsizeiptr size, const void *data,
                          GLenum usage)
 {
-    ULONG t0 = ogles2_clock_us();
+    BOOL timed = ogles2_upload_timed(ctx);
+    ULONG t0 = timed ? ogles2_clock_us() : 0;
     buffer_data(ctx, target, size, data, usage);
-    if (ogles2_context_valid(ctx))
+    if (timed && ogles2_context_valid(ctx))
         ctx->sum_bufdata += (double)(ULONG)(ogles2_clock_us() - t0);
 }
 
@@ -467,13 +468,14 @@ static void buffer_sub_data(struct OGLES2Context *ctx, GLenum target, GLintptr o
     patch_copies(ctx, b, (ULONG)offset, (ULONG)size);
 }
 
-/* Timed for probe P (frame.c). */
+/* Timed only with probe W or P (ogles2_upload_timed). */
 void ogles2_glBufferSubData(struct OGLES2Context *ctx, GLenum target, GLintptr offset, GLsizeiptr size,
                             const void *data)
 {
-    ULONG t0 = ogles2_clock_us();
+    BOOL timed = ogles2_upload_timed(ctx);
+    ULONG t0 = timed ? ogles2_clock_us() : 0;
     buffer_sub_data(ctx, target, offset, size, data);
-    if (ogles2_context_valid(ctx))
+    if (timed && ogles2_context_valid(ctx))
         ctx->sum_bufdata += (double)(ULONG)(ogles2_clock_us() - t0);
 }
 
