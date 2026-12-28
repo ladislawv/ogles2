@@ -1,0 +1,18 @@
+; Run-M1 - ogles2 M10 run 2: the CPU's loops by themselves. See ReadMe.txt.
+;   CD to this directory, then:   Execute Run-M1
+; Nothing is installed and no library opened. Output goes to results/.
+FailAt 21
+If NOT EXISTS bin/memcheck
+  Echo "Please CD into the ogles2-m10-2 directory first,"
+  Echo "then run:  Execute Run-M1"
+  Quit 20
+EndIf
+If NOT EXISTS results
+  MakeDir results
+EndIf
+Echo "Step 1: block copies and clears (nothing to see)"
+bin/memcheck >results/1-memcheck.txt
+If NOT EXISTS results/notes.txt
+  Copy notes-template.txt results/notes.txt
+EndIf
+Echo "Done. Results are in results/."

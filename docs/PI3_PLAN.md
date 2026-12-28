@@ -2741,6 +2741,14 @@ needs it.
 - `texels.c`'s rows for half-float and float textures (`c90974b`), only if `texfirst` shows them slow here: the 8- and 16-bit rows are
   fast already.
 
+Done, each with its figures on the Pi 4 card:
+
+- **Block copies and clears, done (2026-12-28).** `runtime.c`'s `memcpy`, `memmove`, `memset` and `memcmp` move long words at any address, by
+  `movem` for blocks. New package `m10-2` runs the CPU's loops by themselves, the library's source files built into the tests: `memcheck`
+  compares these four with byte loops (49,720 checks). 64 KB from an odd address 30 us, as from an even one; 32 bytes 72 ns. In
+  `apibench` nothing moved beyond the spread: the library's large copies were aligned. m1-5, m4-1, m10-1, m6-6 and m7-5 pass, m2-5's
+  pictures are identical.
+
 **Step 4, textures on the Pi 4.** `v3dcore/hw/v3d_hw.c` and `v3d_texture.c` of `32282d7` and `c90974b`, with the calls in
 `texture.c` and `v3d/texture_v3d.c`. The files differ little from ogles3's (315 and 170 changed lines, nearly all of them these
 improvements), so they are taken over nearly whole, without the parts for 3D textures and image formats.
