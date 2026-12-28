@@ -16,6 +16,8 @@ Echo "Step 2: vertices and indices (nothing to see)"
 bin/convbench >results/2-convbench.txt
 Echo "Step 3: texels (nothing to see)"
 bin/texelcheck >results/3-texelcheck.txt
+Echo "Step 4: the Pi 3's textures (nothing to see)"
+bin/vc4tile >results/4-vc4tile.txt
 If NOT EXISTS results/notes.txt
   Copy notes-template.txt results/notes.txt
 EndIf

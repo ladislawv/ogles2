@@ -2840,6 +2840,17 @@ Done, each with its figures on the Pi 4 card:
 - On the Pi 4 card: a program runs the old and new loops of 3 and 4 over boxes, sizes and texel sizes at random, T and LT layouts, and
   compares the bytes (`tests/pi3/tiling` is the start).
 
+Written, each checked as far as the Pi 4 card and the PC can (their runs on the Pi 3: step 9):
+
+- **Textures, items 3 and 4 (2026-12-28).** Loads move a micro-tile at a time (`vc4_texture_load_box`), a partly covered one's address is worked out
+  once; RGBA8 and RGB8 are stored straight from the RAM copy, the other formats packed 8 KB at a time, so that they are still in the CPU's
+  cache when stored; S3TC is decoded a block at a time into such a strip (`s3tc.c`, faster); the half-float image's planes 8x4 texels at a time.
+  `vc4tile` (package `m10-2`) builds `texture_vc4.c` into a program over plain memory: 10,792 checks against a texel at a time, all formats, boxes
+  at random both ways. It passes with the code before and after; two mistakes put in on purpose fail it. On the PC `tiling_check` stores and loads
+  52,296 boxes, and `s3tctest` compares the decoder with Mesa's. Times on the Pi 4's CPU, us, before -> after: RGBA8 1024x1024 13,100 -> 6,300,
+  a 61x61 box 90 -> 51; RGB565 1024x1024 13,300 -> 10,800; DXT1 1024x1024 53,700 -> 17,000, DXT5 88,100 -> 23,600; 640x480 read back:
+  RGBA8 25,900 -> 2,000, RGB565 28,700 -> 5,100, half float 52,700 -> 33,700. No probe letter: the bytes are the same.
+
 **Step 6, ETC1 and the prepare tags (both chips).**
 - **ETC1 kept as it is given**, 8 bytes for 4x4 texels, instead of decoded into RGBA8. Pi 4: as the hardware's ETC2 RGB8, of which ETC1
   is a part, by the path S3TC takes. Pi 3: its own ETC1 type, whose key and format are there (`key_vc4.c`) and were drawn under Linux

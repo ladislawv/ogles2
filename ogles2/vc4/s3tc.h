@@ -15,7 +15,7 @@
 #define VC4_S3TC_DXT5 3
 
 /* One 4x4 block (8 bytes for DXT1, 16 for DXT3 and DXT5) into 16 texels,
- * RGBA bytes, row by row. */
-void vc4_s3tc_block(const unsigned char *block, int type, unsigned char out[16][4]);
+ * RGBA bytes: four rows of four at out, `stride` bytes apart. */
+void vc4_s3tc_block(const unsigned char *block, int type, unsigned char *out, unsigned stride);
 
 #endif

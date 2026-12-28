@@ -331,9 +331,12 @@ uint32_t vc4_texel_offset(const struct vc4_level *l, uint32_t cpp, uint32_t x, u
 void vc4_texture_store(uint8_t *base, const struct vc4_texture_layout *t, uint32_t level, uint32_t face,
                        const uint8_t *src, uint32_t src_stride);
 /* A box (x, y, w, h) of a level from src (its first texel; rows src_stride
- * bytes apart), a utile at a time where the box covers whole utiles. */
+ * bytes apart), a utile at a time; and back into RAM (the CPU's cache over the
+ * level dropped first: the caller). */
 void vc4_texture_store_box(uint8_t *base, const struct vc4_texture_layout *t, uint32_t level, uint32_t face,
                            const uint8_t *src, uint32_t src_stride, uint32_t x, uint32_t y, uint32_t w, uint32_t h);
+void vc4_texture_load_box(const uint8_t *base, const struct vc4_texture_layout *t, uint32_t level, uint32_t face,
+                          uint8_t *dst, uint32_t dst_stride, uint32_t x, uint32_t y, uint32_t w, uint32_t h);
 
 /* The TMU's texture configuration words, P0 and P1 (Linux's vc4_packet.h:
  * VC4_TEX_P0_*, VC4_TEX_P1_*), as a fragment shader's uniform stream gives

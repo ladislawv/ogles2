@@ -338,3 +338,63 @@ void ogles2_texels_float_bytes(ULONG *d, const ULONG *s, int mode, ULONG n)
         for (; n; n--, s += 4)
             *d++ = to_byte(s[0]) << 24 | to_byte(s[1]) << 16 | to_byte(s[2]) << 8 | to_byte(s[3]);
 }
+
+/* ---- the 16-bit packings (ogles3's 604f542 and b303921:
+ * a texel a word store cost a third of a 16-bit upload's time) ---- */
+
+/* An RGBA8 texel read as one long (R in the top byte) into each packing. */
+#define PK565(c) (((c) >> 16 & 0xF800) | ((c) >> 13 & 0x07E0) | ((c) >> 11 & 0x001F))
+#define PK4444(c) (((c) >> 16 & 0xF000) | ((c) >> 12 & 0x0F00) | ((c) >> 8 & 0x00F0) | ((c) >> 4 & 0x000F))
+#define PK5551(c) (((c) >> 16 & 0xF800) | ((c) >> 13 & 0x07C0) | ((c) >> 10 & 0x003E) | ((c) >> 7 & 1))
+/* Two 16-bit texels (the first in the top half) little-endian each: the
+ * GPU's bytes in one long. */
+#define LE16X2(v) (((v) >> 8 & 0x00FF00FFUL) | ((v) << 8 & 0xFF00FF00UL))
+#define PACK16(PK)                                              \
+    do {                                                        \
+        i = 0;                                                  \
+        if (!((ULONG)d & 3))                                    \
+            for (; i + 1 < n; i += 2, d += 4) {                 \
+                c = ((ULONG)PK(p[i]) << 16) | PK(p[i + 1]);     \
+                *(ULONG *)d = LE16X2(c);                        \
+            }                                                   \
+        for (; i < n; i++, d += 2) {                            \
+            ULONG v = PK(p[i]);                                 \
+            d[0] = (UBYTE)v;                                    \
+            d[1] = (UBYTE)(v >> 8);                             \
+        }                                                       \
+    } while (0)
+
+void ogles2_pack16(GLenum type, const UBYTE *s, UBYTE *d, ULONG n)
+{
+    const ULONG *p = (const ULONG *)s;
+    ULONG i, c;
+    if (type == GL_UNSIGNED_SHORT_5_6_5)
+        PACK16(PK565);
+    else if (type == GL_UNSIGNED_SHORT_4_4_4_4)
+        PACK16(PK4444);
+    else
+        PACK16(PK5551);
+}
+
+void ogles2_swap16(const UBYTE *s, UBYTE *d, ULONG n)
+{
+    if (!(((ULONG)s | (ULONG)d) & 3)) {
+        const ULONG *p = (const ULONG *)s;
+        ULONG *q = (ULONG *)d, v;
+        for (; n >= 2; n -= 2) {
+            v = *p++;
+#ifdef __m68k__ /* four instructions, not LE16X2's seven (ogles3: 64 glTexImage2D of 256x256 RGB565, 40 -> 36 ms) */
+            __asm__("ror.w #8,%0\n\tswap %0\n\tror.w #8,%0\n\tswap %0" : "+d"(v));
+            *q++ = v;
+#else
+            *q++ = LE16X2(v);
+#endif
+        }
+        s = (const UBYTE *)p;
+        d = (UBYTE *)q;
+    }
+    for (; n; n--, s += 2, d += 2) {
+        d[0] = s[1];
+        d[1] = s[0];
+    }
+}

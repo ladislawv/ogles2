@@ -15,6 +15,7 @@
  *
  * MIT licence (LICENSE).
  */
+#include <string.h>
 #include "vc4core.h"
 
 uint32_t vc4_utile_width(uint32_t cpp)
@@ -106,81 +107,122 @@ uint32_t vc4_texel_offset(const struct vc4_level *l, uint32_t cpp, uint32_t x, u
     return t_subtile(ux & ~3u, uy & ~3u, utile_stride) + ((uy & 3) * 4 + (ux & 3)) * 64 + in;
 }
 
-/* A long read at any alignment, its bytes as they are in memory (the
- * compiler makes the load the target allows: one move on the 68020 and x86,
+/* A long in RAM at any alignment, its bytes as they are in memory (the
+ * compiler makes the access the target allows: one move on the 68020 and x86,
  * bytes on an ARM that needs them). */
 struct __attribute__((packed, may_alias)) vc4_u32_any
 {
     uint32_t v;
 };
 
-/* One texel's bytes from s to d (d naturally aligned), as they are. */
-static void put_texel(uint8_t *d, const uint8_t *s, uint32_t cpp)
+/* One texel's bytes between the GPU's copy at g (naturally aligned accesses)
+ * and RAM at r, as they are. */
+static inline void texel(uint8_t *g, uint8_t *r, uint32_t cpp, int store)
 {
-    switch (cpp) {
-    case 1:
-        *d = s[0];
-        break;
-    case 2:
-        vc4_put16(d, (uint32_t)s[0] | (uint32_t)s[1] << 8);
-        break;
-    case 8:
-        vc4_put32(d + 4, (uint32_t)s[4] | (uint32_t)s[5] << 8 | (uint32_t)s[6] << 16 | (uint32_t)s[7] << 24);
-        /* fall through */
-    default:
-        vc4_put32(d, (uint32_t)s[0] | (uint32_t)s[1] << 8 | (uint32_t)s[2] << 16 | (uint32_t)s[3] << 24);
-        break;
+    if (cpp >= 4) {
+        uint32_t b;
+        for (b = 0; b < cpp; b += 4)
+            if (store)
+                *(volatile uint32_t *)(g + b) = ((const struct vc4_u32_any *)(r + b))->v;
+            else
+                ((struct vc4_u32_any *)(r + b))->v = *(volatile uint32_t *)(g + b);
+    } else if (cpp == 2) {
+        uint16_t v;
+        if (store) {
+            memcpy(&v, r, 2);
+            *(volatile uint16_t *)g = v;
+        } else {
+            v = *(volatile uint16_t *)g;
+            memcpy(r, &v, 2);
+        }
+    } else if (store) {
+        *(volatile uint8_t *)g = r[0];
+    } else {
+        r[0] = *(volatile uint8_t *)g;
     }
 }
 
-/* Texels [x0, x1) of row y of the box, a texel at a time. */
-static void put_texels(uint8_t *img, const struct vc4_level *l, uint32_t cpp, const uint8_t *row, uint32_t x,
-                       uint32_t x0, uint32_t x1, uint32_t y)
+/* A box of a level between the GPU's copy at img and RAM's rows, a utile at a
+ * time: a utile's address once (LT: a row of them lies in one piece; T: four at
+ * a time do, a subtile's row), its 64 bytes with naturally aligned 32-bit
+ * accesses on the GPU's side (GPU memory may be device memory: no memcpy there),
+ * any alignment on RAM's; of a utile the box only partly covers, its texels one
+ * by one. 2026-11-19 the store (ogles3's 16-bit upload report: a texel at a time,
+ * through vc4_texel_offset, every upload on a GPU without a TFU), 2026-12-28 the
+ * load, and the partly covered utiles' addresses once as well. */
+static inline __attribute__((always_inline)) void box(uint8_t *img, const struct vc4_level *l, uint32_t cpp,
+                                                      uint8_t *ram, uint32_t stride, uint32_t x, uint32_t y, uint32_t w,
+                                                      uint32_t h, int store)
 {
-    uint32_t i;
-    for (i = x0; i < x1; i++)
-        put_texel(img + vc4_texel_offset(l, cpp, i, y), row + (i - x) * cpp, cpp);
+    uint32_t uw = vc4_utile_width(cpp), uh = vc4_utile_height(cpp), rb = uw * cpp;
+    uint32_t us = l->stride / rb, ux, uy, r, i, sub = 0;
+    if (l->tiling == VC4_TILING_RASTER) {
+        for (r = 0; r < h; r++, ram += stride)
+            for (i = 0; i < w; i++)
+                texel(img + (y + r) * l->stride + (x + i) * cpp, ram + i * cpp, cpp, store);
+        return;
+    }
+    for (uy = y / uh; uy * uh < y + h; uy++) {
+        uint32_t r0 = uy * uh < y ? y - uy * uh : 0, r1 = (uy + 1) * uh > y + h ? y + h - uy * uh : uh;
+        uint8_t *rr = ram + (uy * uh + r0 - y) * stride; /* the box's first row in these utiles, texel x */
+        int lt = l->tiling == VC4_TILING_LT, first = 1;
+        for (ux = x / uw; ux * uw < x + w; ux++, first = 0) {
+            uint32_t c0 = ux * uw < x ? x - ux * uw : 0, c1 = (ux + 1) * uw > x + w ? x + w - ux * uw : uw;
+            uint8_t *g, *p = rr + (ux * uw + c0 - x) * cpp;
+            if (!lt && (first || !(ux & 3)))
+                sub = t_subtile(ux & ~3u, uy & ~3u, us);
+            g = img + (lt ? (uy * us + ux) * 64 : sub + ((uy & 3) * 4 + (ux & 3)) * 64);
+            if (c1 - c0 == uw && r1 - r0 == uh) {
+                volatile uint32_t *v = (volatile uint32_t *)g;
+                if (rb == 16) {
+                    for (r = 0; r < 4; r++, v += 4, p += stride) {
+                        struct vc4_u32_any *q = (struct vc4_u32_any *)p;
+                        if (store) {
+                            v[0] = q[0].v;
+                            v[1] = q[1].v;
+                            v[2] = q[2].v;
+                            v[3] = q[3].v;
+                        } else {
+                            q[0].v = v[0];
+                            q[1].v = v[1];
+                            q[2].v = v[2];
+                            q[3].v = v[3];
+                        }
+                    }
+                } else {
+                    for (r = 0; r < 8; r++, v += 2, p += stride) {
+                        struct vc4_u32_any *q = (struct vc4_u32_any *)p;
+                        if (store) {
+                            v[0] = q[0].v;
+                            v[1] = q[1].v;
+                        } else {
+                            q[0].v = v[0];
+                            q[1].v = v[1];
+                        }
+                    }
+                }
+                continue;
+            }
+            g += r0 * rb + c0 * cpp;
+            for (r = r0; r < r1; r++, g += rb, p += stride)
+                for (i = 0; i < c1 - c0; i++)
+                    texel(g + i * cpp, p + i * cpp, cpp, store);
+        }
+    }
 }
 
-/* A box of a level, a utile at a time (2026-11-19, ogles3's 16-bit upload
- * report: a texel at a time, through vc4_texel_offset, every upload on a GPU
- * without a TFU): a utile's address once, each of its rows (8 or 16 bytes,
- * the utile's width) moved with naturally aligned 32-bit stores of the
- * source's bytes as they are (GPU memory may be device memory: no memcpy
- * into it). The utiles the box only partly covers, a texel at a time. */
 void vc4_texture_store_box(uint8_t *base, const struct vc4_texture_layout *t, uint32_t level, uint32_t face,
                            const uint8_t *src, uint32_t src_stride, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 {
     const struct vc4_level *l = &t->level[level];
-    uint32_t cpp = t->cpp, uw = vc4_utile_width(cpp), uh = vc4_utile_height(cpp), rb = uw * cpp;
-    uint32_t ux0 = (x + uw - 1) / uw, ux1 = (x + w) / uw, uy0 = (y + uh - 1) / uh, uy1 = (y + h) / uh;
-    uint32_t ux, uy, r, j, b;
-    uint8_t *img = base + face * t->face_stride + l->offset;
-    if (l->tiling == VC4_TILING_RASTER || ux0 >= ux1 || uy0 >= uy1) {
-        for (j = 0; j < h; j++)
-            put_texels(img, l, cpp, src + j * src_stride, x, x, x + w, y + j);
-        return;
-    }
-    /* the rows above and below the whole utiles */
-    for (j = y; j < uy0 * uh; j++)
-        put_texels(img, l, cpp, src + (j - y) * src_stride, x, x, x + w, j);
-    for (j = uy1 * uh; j < y + h; j++)
-        put_texels(img, l, cpp, src + (j - y) * src_stride, x, x, x + w, j);
-    /* their rows' texels left and right of them */
-    for (j = uy0 * uh; j < uy1 * uh; j++) {
-        const uint8_t *row = src + (j - y) * src_stride;
-        put_texels(img, l, cpp, row, x, x, ux0 * uw, j);
-        put_texels(img, l, cpp, row, x, ux1 * uw, x + w, j);
-    }
-    /* the whole utiles */
-    for (uy = uy0; uy < uy1; uy++)
-        for (ux = ux0; ux < ux1; ux++) {
-            uint8_t *d = img + vc4_texel_offset(l, cpp, ux * uw, uy * uh);
-            const uint8_t *s = src + (uy * uh - y) * src_stride + (ux * uw - x) * cpp;
-            for (r = 0; r < uh; r++, d += rb, s += src_stride)
-                for (b = 0; b < rb; b += 4) /* from RAM, any alignment; into the GPU's, aligned */
-                    *(volatile uint32_t *)(d + b) = ((const struct vc4_u32_any *)(s + b))->v;
-        }
+    box(base + face * t->face_stride + l->offset, l, t->cpp, (uint8_t *)(uintptr_t)src, src_stride, x, y, w, h, 1);
+}
+
+void vc4_texture_load_box(const uint8_t *base, const struct vc4_texture_layout *t, uint32_t level, uint32_t face,
+                          uint8_t *dst, uint32_t dst_stride, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
+{
+    const struct vc4_level *l = &t->level[level];
+    box((uint8_t *)(uintptr_t)base + face * t->face_stride + l->offset, l, t->cpp, dst, dst_stride, x, y, w, h, 0);
 }
 
 void vc4_texture_store(uint8_t *base, const struct vc4_texture_layout *t, uint32_t level, uint32_t face,

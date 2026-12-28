@@ -135,53 +135,47 @@ static void pack(const struct vc4_tex_format *f, int cls, const UBYTE *s, UBYTE 
     }
 }
 
-/* One stored texel at p back into the RAM copy's form: RGBA8 (8 bits from
- * fewer: the top bits repeated, as the TMU expands them), or a depth word. */
-static void unpack1(const struct vc4_tex_format *f, int cls, const UBYTE *p, UBYTE *d)
+/* n stored texels (their bytes at s, in RAM) back into the RAM copy's form:
+ * RGBA8 (8 bits from fewer: the top bits repeated, as the TMU expands them; the
+ * Pi 4's loads, texels.c, scale by 255/31), or depth words. s may be the last
+ * n * cpp bytes of d's row: a texel is read before the write that reaches it. */
+static void unpack(const struct vc4_tex_format *f, int cls, const UBYTE *s, ULONG *d, ULONG n)
 {
-    ULONG v = (ULONG)p[0] | (ULONG)p[1] << 8;
+    const UWORD *h = (const UWORD *)s;
+    ULONG v;
     if (cls == CLASS_DEPTH24 || cls == CLASS_DEPTH16) {
-        ULONG w = v | (ULONG)p[2] << 16 | (ULONG)p[3] << 24;
-        *(ULONG *)d = cls == CLASS_DEPTH16 ? w >> 16 : w;
+        ogles2_swap_indices32(d, (const ULONG *)s, n, 0);
+        if (cls == CLASS_DEPTH16)
+            for (; n; n--, d++)
+                *d >>= 16;
         return;
     }
     switch (f->hw_type) {
     case VC4_TEX_RGB565:
-        d[0] = (UBYTE)((v >> 8 & 0xf8) | v >> 13);
-        d[1] = (UBYTE)((v >> 3 & 0xfc) | (v >> 9 & 3));
-        d[2] = (UBYTE)((v << 3 & 0xf8) | (v >> 2 & 7));
-        d[3] = 255;
-        break;
-    case VC4_TEX_RGBA4444:
-        d[0] = (UBYTE)((v >> 12) * 17);
-        d[1] = (UBYTE)((v >> 8 & 15) * 17);
-        d[2] = (UBYTE)((v >> 4 & 15) * 17);
-        d[3] = (UBYTE)((v & 15) * 17);
-        break;
-    case VC4_TEX_RGBA5551:
-        d[0] = (UBYTE)((v >> 8 & 0xf8) | v >> 13);
-        d[1] = (UBYTE)((v >> 3 & 0xf8) | (v >> 8 & 7));
-        d[2] = (UBYTE)((v << 2 & 0xf8) | (v >> 3 & 7));
-        d[3] = (UBYTE)(v & 1 ? 255 : 0);
-        break;
-    case VC4_TEX_ALPHA:
-        if (f->key_format == VC4K_A8_UNORM) {
-            d[0] = d[1] = d[2] = 0;
-            d[3] = p[0];
-        } else {
-            d[0] = d[1] = d[2] = p[0];
-            d[3] = 255;
+        for (; n; n--) {
+            v = vc4_le16(*h++);
+            *d++ = (v & 0xf800) << 16 | (v & 0xe000) << 11 | (v & 0x07e0) << 13 | (v & 0x0600) << 7 |
+                   (v & 0x001f) << 11 | (v & 0x001c) << 6 | 255;
         }
         break;
+    case VC4_TEX_RGBA4444:
+        ogles2_texels_load_bytes(d, s, GL_UNSIGNED_SHORT_4_4_4_4, 0, n);
+        break;
+    case VC4_TEX_RGBA5551:
+        for (; n; n--) {
+            v = vc4_le16(*h++);
+            *d++ = (v & 0xf800) << 16 | (v & 0xe000) << 11 | (v & 0x07c0) << 13 | (v & 0x0700) << 8 |
+                   (v & 0x003e) << 10 | (v & 0x0038) << 5 | (v & 1 ? 255 : 0);
+        }
+        break;
+    case VC4_TEX_ALPHA:
+        ogles2_texels_load_bytes(d, s, GL_LUMINANCE, f->key_format == VC4K_A8_UNORM ? TEXELS_ALPHA : 0, n);
+        break;
     case VC4_TEX_LUMALPHA:
-        d[0] = d[1] = d[2] = p[0];
-        d[3] = p[1];
+        ogles2_texels_load_bytes(d, s, GL_LUMINANCE_ALPHA, 0, n);
         break;
     default:
-        d[0] = p[0];
-        d[1] = p[1];
-        d[2] = p[2];
-        d[3] = f->hw_type == VC4_TEX_RGBX8888 ? 255 : p[3];
+        ogles2_texels_load_bytes(d, s, GL_RGBA, f->hw_type == VC4_TEX_RGBX8888 ? TEXELS_ONE : 0, n);
         break;
     }
 }
@@ -234,31 +228,104 @@ static UBYTE *neg_base(const struct vc4_tex *g, int k)
 
 /* A texel of the image holds R, G, B, A as little-endian halves in that order
  * (vc4_draw hdr), a plane's texel one of them: the bytes move as they are, but
- * for the sign (the negative planes hold a negative's magnitude). */
+ * for the sign (the negative planes hold a negative's magnitude). A plane's utile
+ * is 8x4 texels, as four of the image's (2x4) beside each other: such a piece at
+ * a time, two texels a long (rt_utile_*); those the level's edge cuts, a texel at
+ * a time. */
+
+/* Two halves' signs as a big-endian long of the GPU's bytes has them */
+#define HALVES_SIGN 0x00800080UL
+
+/* The half in `mask` of the negative plane's long n in place of the other's. */
+static __inline__ ULONG negative_in(ULONG v, ULONG n, ULONG mask)
+{
+    return n & mask ? (v & ~mask) | (n & mask) | (HALVES_SIGN & mask) : v;
+}
+
+/* A utile of each plane (p: the first's, `ps` bytes apart; n: the negative
+ * ones', or 0) into four of the image at d[]. */
+static void rt_utile_compose(ULONG *const d[4], const UBYTE *p, const UBYTE *n, ULONG ps)
+{
+    ULONG i, c, at, v[4];
+    for (i = 0; i < 16; i++) {
+        ULONG *o = d[i & 3] + (i & ~3UL);
+        for (c = 0, at = i * 4; c < 4; c++, at += ps) {
+            v[c] = *(const ULONG *)(p + at);
+            if (n) {
+                ULONG m = *(const ULONG *)(n + at);
+                if (m)
+                    v[c] = negative_in(negative_in(v[c], m, 0xffff0000UL), m, 0x0000ffffUL);
+            }
+        }
+        o[0] = (v[0] & 0xffff0000UL) | v[1] >> 16;
+        o[1] = (v[2] & 0xffff0000UL) | v[3] >> 16;
+        o[2] = v[0] << 16 | (v[1] & 0xffff);
+        o[3] = v[2] << 16 | (v[3] & 0xffff);
+    }
+}
+
+/* And back. FALSE: it holds a negative value and there are no planes for them. */
+static BOOL rt_utile_split(const ULONG *const d[4], UBYTE *p, UBYTE *n, ULONG ps)
+{
+    ULONG i, c, at, v[4];
+    for (i = 0; i < 16; i++) {
+        const ULONG *o = d[i & 3] + (i & ~3UL);
+        ULONG a = o[0], b = o[1], e = o[2], g = o[3];
+        v[0] = (a & 0xffff0000UL) | e >> 16;
+        v[1] = a << 16 | (e & 0xffff);
+        v[2] = (b & 0xffff0000UL) | g >> 16;
+        v[3] = b << 16 | (g & 0xffff);
+        for (c = 0, at = i * 4; c < 4; c++, at += ps) {
+            ULONG x = v[c], m = 0, mask;
+            if (x & HALVES_SIGN)
+                for (mask = 0xffff0000UL; mask; mask = mask == 0xffff0000UL ? 0x0000ffffUL : 0)
+                    if ((x & HALVES_SIGN & mask) && (x & ~HALVES_SIGN & mask)) { /* -0 is 0 */
+                        m |= x & ~HALVES_SIGN & mask;
+                        x &= ~mask;
+                    }
+            if (m && !n)
+                return FALSE;
+            *(ULONG *)(p + at) = x;
+            if (n)
+                *(ULONG *)(n + at) = m;
+        }
+    }
+    return TRUE;
+}
+
+/* The image's utiles over the plane utile at texel (x, y). */
+static void rt_utiles(ULONG *d[4], UBYTE *rb, const struct vc4_level *rl, ULONG x, ULONG y)
+{
+    ULONG i;
+    for (i = 0; i < 4; i++)
+        d[i] = (ULONG *)(rb + vc4_texel_offset(rl, 8, x + 2 * i, y));
+}
 
 /* The image's level from the planes: before a job that may load it. */
 static void rt_compose(struct vc4_tex *g, int k, int l)
 {
     const struct vc4_level *pl = &g->lay.level[l], *rl = &g->rt_lay.level[l];
     UBYTE *rb = (UBYTE *)g->rt.hostptr + (ULONG)k * g->rt_lay.face_stride + rl->offset;
-    const UBYTE *pb = face_base(g, k) + pl->offset;
-    ULONG x, y, p;
-    for (y = 0; y < pl->height; y++)
-        for (x = 0; x < pl->width; x++) {
+    const UBYTE *pb = face_base(g, k) + pl->offset, *nb = g->neg.size ? neg_base(g, k) + pl->offset : 0;
+    ULONG x, y, tx, ty, p, ps = g->plane_stride;
+    for (y = 0; y < pl->height; y += 4)
+        for (x = 0; x < pl->width; x += 8) {
             ULONG po = vc4_texel_offset(pl, 2, x, y);
-            UBYTE *d = rb + vc4_texel_offset(rl, 8, x, y);
-            for (p = 0; p < 4; p++) {
-                const UBYTE *s = pb + p * g->plane_stride + po;
-                d[2 * p] = s[0];
-                d[2 * p + 1] = s[1];
-                if (g->neg.size) {
-                    const UBYTE *n = neg_base(g, k) + pl->offset + p * g->plane_stride + po;
-                    if (n[0] | n[1]) {
-                        d[2 * p] = n[0];
-                        d[2 * p + 1] = (UBYTE)(n[1] | 0x80);
+            if (x + 8 <= pl->width && y + 4 <= pl->height) {
+                ULONG *d[4];
+                rt_utiles(d, rb, rl, x, y);
+                rt_utile_compose(d, pb + po, nb ? nb + po : 0, ps);
+                continue;
+            }
+            for (ty = y; ty < y + 4 && ty < pl->height; ty++)
+                for (tx = x; tx < x + 8 && tx < pl->width; tx++) {
+                    UWORD *d = (UWORD *)(rb + vc4_texel_offset(rl, 8, tx, ty));
+                    ULONG o = po + (ty - y) * 16 + (tx - x) * 2;
+                    for (p = 0; p < 4; p++, o += ps) {
+                        UWORD m = nb ? *(const UWORD *)(nb + o) : 0;
+                        d[p] = m ? m | 0x0080 : *(const UWORD *)(pb + o);
                     }
                 }
-            }
         }
 }
 
@@ -267,28 +334,40 @@ static void rt_compose(struct vc4_tex *g, int k, int l)
 static void rt_split(struct vc4_tex *g, int k, int l)
 {
     const struct vc4_level *pl = &g->lay.level[l], *rl = &g->rt_lay.level[l];
-    const UBYTE *rb = (const UBYTE *)g->rt.hostptr + (ULONG)k * g->rt_lay.face_stride + rl->offset;
+    UBYTE *rb = (UBYTE *)g->rt.hostptr + (ULONG)k * g->rt_lay.face_stride + rl->offset;
     UBYTE *pb = face_base(g, k) + pl->offset;
-    ULONG x, y, p;
+    ULONG x, y, tx, ty, p, ps = g->plane_stride;
     vc4_os_invalidate(rb, rl->stride * rl->padded_height);
-    for (y = 0; y < pl->height; y++)
-        for (x = 0; x < pl->width; x++) {
+    for (y = 0; y < pl->height; y += 4)
+        for (x = 0; x < pl->width; x += 8) {
             ULONG po = vc4_texel_offset(pl, 2, x, y);
-            const UBYTE *s = rb + vc4_texel_offset(rl, 8, x, y);
-            for (p = 0; p < 4; p++) {
-                UBYTE *d = pb + p * g->plane_stride + po;
-                UBYTE lo = s[2 * p], hi = s[2 * p + 1];
-                BOOL minus = (hi & 0x80) && ((hi & 0x7f) | lo); /* -0 is 0 */
-                d[0] = minus ? 0 : lo;
-                d[1] = minus ? 0 : hi;
-                if (minus)
-                    neg_planes(g);
-                if (g->neg.size) {
-                    UBYTE *n = neg_base(g, k) + pl->offset + p * g->plane_stride + po;
-                    n[0] = minus ? lo : 0;
-                    n[1] = minus ? (UBYTE)(hi & 0x7f) : 0;
+            if (x + 8 <= pl->width && y + 4 <= pl->height) {
+                ULONG *d[4];
+                rt_utiles(d, rb, rl, x, y);
+                if (rt_utile_split((const ULONG *const *)d, pb + po, g->neg.size ? neg_base(g, k) + pl->offset + po : 0,
+                                   ps))
+                    continue;
+                /* the first negative value: its planes; without memory for them
+                 * the texels below (0 for a negative one) */
+                if (neg_planes(g)) {
+                    rt_utile_split((const ULONG *const *)d, pb + po, neg_base(g, k) + pl->offset + po, ps);
+                    continue;
                 }
             }
+            for (ty = y; ty < y + 4 && ty < pl->height; ty++)
+                for (tx = x; tx < x + 8 && tx < pl->width; tx++) {
+                    const UWORD *s = (const UWORD *)(rb + vc4_texel_offset(rl, 8, tx, ty));
+                    ULONG o = po + (ty - y) * 16 + (tx - x) * 2;
+                    for (p = 0; p < 4; p++, o += ps) {
+                        UWORD v = s[p];
+                        BOOL minus = (v & 0x0080) && (v & 0xff7f); /* -0 is 0 */
+                        *(UWORD *)(pb + o) = minus ? 0 : v;
+                        if (minus)
+                            neg_planes(g);
+                        if (g->neg.size)
+                            *(UWORD *)(neg_base(g, k) + pl->offset + o) = minus ? v & 0xff7f : 0;
+                    }
+                }
         }
     g->planes_stale[k] &= ~(1UL << l);
 }
@@ -309,29 +388,33 @@ static void store_box(struct vc4_tex *g, int cls, int k, int l, const UBYTE *src
 static void write_box(struct vc4_tex *g, UBYTE *base, int l, const UBYTE *packed, ULONG row, int x, int y, int w,
                       int h);
 
-/* An S3TC box's blocks (rows of ceil(w/4) blocks) decoded into w x h RGBA8
- * texels; NULL out of memory. */
-static UBYTE *decode_blocks(GLenum format, const UBYTE *src, int w, int h)
+#define STORE_STRIP 8192UL /* bytes packed or decoded at a time: they stay in the CPU's cache until stored */
+
+/* An S3TC box's blocks (rows of ceil(w/4) blocks) decoded and stored as RGBA8,
+ * a strip of them at a time. */
+static void store_blocks(struct vc4_tex *g, GLenum format, int k, int l, const UBYTE *src, int x, int y, int w, int h)
 {
     int type = format == GL_COMPRESSED_RGB_S3TC_DXT1_EXT    ? VC4_S3TC_DXT1_RGB
              : format == GL_COMPRESSED_RGBA_S3TC_DXT1_EXT   ? VC4_S3TC_DXT1_RGBA
              : format == GL_COMPRESSED_RGBA_S3TC_DXT3_EXT   ? VC4_S3TC_DXT3 : VC4_S3TC_DXT5;
-    ULONG bb = dxt_block_bytes(format), bw = blocks4((ULONG)w), bx, by;
-    UBYTE *rgba = AllocVec((ULONG)w * (ULONG)h * 4 + 4, MEMF_ANY), texels[16][4];
-    int i, j;
-    if (!rgba)
-        return 0;
-    for (by = 0; by < blocks4((ULONG)h); by++)
-        for (bx = 0; bx < bw; bx++) {
-            vc4_s3tc_block(src + (by * bw + bx) * bb, type, texels);
-            for (j = 0; j < 4; j++)
-                for (i = 0; i < 4; i++) {
-                    ULONG px = bx * 4 + (ULONG)i, py = by * 4 + (ULONG)j;
-                    if (px < (ULONG)w && py < (ULONG)h)
-                        memcpy(rgba + (py * (ULONG)w + px) * 4, texels[j * 4 + i], 4);
-                }
-        }
-    return rgba;
+    ULONG bb = dxt_block_bytes(format), bw = blocks4((ULONG)w), bh = blocks4((ULONG)h), row = bw * 16;
+    ULONG strip = STORE_STRIP / (4 * row), by, n, j, i;
+    UBYTE *rgba;
+    if (!strip)
+        strip = 1;
+    if (strip > bh)
+        strip = bh;
+    if (!(rgba = AllocVec(strip * 4 * row, MEMF_ANY)))
+        return;
+    for (by = 0; by < bh; by += n) {
+        n = strip < bh - by ? strip : bh - by;
+        for (j = 0; j < n; j++)
+            for (i = 0; i < bw; i++, src += bb)
+                vc4_s3tc_block(src, type, rgba + j * 4 * row + i * 16, (unsigned)row);
+        store_box(g, CLASS_RGBA8, k, l, rgba, row, x, y + (int)by * 4, w,
+                  h - (int)by * 4 < (int)n * 4 ? h - (int)by * 4 : (int)n * 4);
+    }
+    FreeVec(rgba);
 }
 
 /* A box of level l of face k from the RAM copy src (w texels a row; S3TC:
@@ -359,11 +442,7 @@ void ogles2_vc4_tex_store(struct OGLES2Texture *t, int k, int l, const UBYTE *sr
         return;
     }
     if (g->cls == CLASS_BLOCKS) {
-        UBYTE *rgba = decode_blocks(t->f[k].format[l], src, w, h);
-        if (rgba) {
-            store_box(g, CLASS_RGBA8, k, l, rgba, (ULONG)w * 4, x, y, w, h);
-            FreeVec(rgba);
-        }
+        store_blocks(g, t->f[k].format[l], k, l, src, x, y, w, h);
         return;
     }
     store_box(g, g->cls, k, l, src, stride, x, y, w, h);
@@ -384,8 +463,17 @@ static void store_box(struct vc4_tex *g, int cls, int k, int l, const UBYTE *src
 {
     ULONG row = (ULONG)w * g->lay.cpp, plane;
     UBYTE *packed;
-    int j;
-    if (!(packed = AllocVec(row * (ULONG)h + 4, MEMF_ANY)))
+    int j, at, n, strip, uh = (int)vc4_utile_height(g->lay.cpp);
+    if (cls == CLASS_RGBA8 && g->lay.cpp == 4) { /* RGBA8888, RGBX8888: the RAM copy's bytes are the GPU's */
+        write_box(g, face_base(g, k), l, src, stride, x, y, w, h);
+        return;
+    }
+    /* the others packed a strip at a time (whole utiles' rows), so that the
+     * strip is read back from the CPU's cache */
+    strip = (int)(STORE_STRIP / row) & -uh;
+    if (strip < uh)
+        strip = uh;
+    if (!(packed = AllocVec(row * (ULONG)(strip < h ? strip : h) + 4, MEMF_ANY)))
         return;
     if (cls == CLASS_FLOAT && !g->neg.size) {
         for (j = 0; j < h && !ogles2_texels_below((const ULONG *)(src + (ULONG)j * stride), (ULONG)w * 4); j++)
@@ -393,31 +481,37 @@ static void store_box(struct vc4_tex *g, int cls, int k, int l, const UBYTE *src
         if (j < h)
             neg_planes(g);
     }
-    for (plane = 0; plane < (g->plane_stride ? 4UL : 1UL); plane++) {
-        /* FLOAT: each channel into its plane (pack takes the floats from it) */
-        const UBYTE *s0 = src + (g->plane_stride ? plane * sizeof(GLfloat) : 0);
-        for (j = 0; j < h; j++)
-            pack(g->f, cls, s0 + (ULONG)j * stride, packed + (ULONG)j * row, (ULONG)w);
-        write_box(g, face_base(g, k) + plane * g->plane_stride, l, packed, row, x, y, w, h);
-        if (cls == CLASS_FLOAT && g->neg.size) {
-            for (j = 0; j < h; j++)
-                ogles2_texels_store_plane(packed + (ULONG)j * row, (const ULONG *)(s0 + (ULONG)j * stride), TRUE,
-                                          (ULONG)w);
-            write_box(g, neg_base(g, k) + plane * g->plane_stride, l, packed, row, x, y, w, h);
+    for (at = 0; at < h; at += n) {
+        n = strip - ((y + at) & (uh - 1)); /* the first: up to a utile's bound */
+        if (n > h - at)
+            n = h - at;
+        for (plane = 0; plane < (g->plane_stride ? 4UL : 1UL); plane++) {
+            /* FLOAT: each channel into its plane (pack takes the floats from it) */
+            const UBYTE *s0 = src + (ULONG)at * stride + (g->plane_stride ? plane * sizeof(GLfloat) : 0);
+            for (j = 0; j < n; j++)
+                pack(g->f, cls, s0 + (ULONG)j * stride, packed + (ULONG)j * row, (ULONG)w);
+            write_box(g, face_base(g, k) + plane * g->plane_stride, l, packed, row, x, y + at, w, n);
+            if (cls == CLASS_FLOAT && g->neg.size) {
+                for (j = 0; j < n; j++)
+                    ogles2_texels_store_plane(packed + (ULONG)j * row, (const ULONG *)(s0 + (ULONG)j * stride), TRUE,
+                                              (ULONG)w);
+                write_box(g, neg_base(g, k) + plane * g->plane_stride, l, packed, row, x, y + at, w, n);
+            }
         }
     }
     FreeVec(packed);
 }
 
 /* A box of face k, level l from the GPU's copy into RGBA8 rows (what a job
- * drew), the CPU's cache over it dropped first. */
+ * drew), the CPU's cache over it dropped first: the texels as they are into the
+ * end of each row, then the row made from them in its place. */
 BOOL ogles2_vc4_tex_load(struct OGLES2Texture *t, int k, int l, int x, int y, int w, int h, UBYTE *dst,
                          ULONG stride)
 {
     struct vc4_tex *g = VT(t);
     const struct vc4_level *lv;
-    UBYTE *lb;
-    int i, j;
+    UBYTE *lb, *end;
+    int j;
     if (!g || l >= (int)g->lay.levels || w <= 0 || h <= 0)
         return FALSE;
     if (g->cls == CLASS_FLOAT) {
@@ -428,24 +522,21 @@ BOOL ogles2_vc4_tex_load(struct OGLES2Texture *t, int k, int l, int x, int y, in
         lv = &g->rt_lay.level[l];
         lb = (UBYTE *)g->rt.hostptr + (ULONG)k * g->rt_lay.face_stride + lv->offset;
         vc4_os_invalidate(lb, lv->stride * lv->padded_height);
-        for (j = 0; j < h; j++) {
-            GLfloat *d = (GLfloat *)(dst + (ULONG)j * stride);
-            for (i = 0; i < w; i++, d += 4) {
-                const UBYTE *s = lb + vc4_texel_offset(lv, 8, (ULONG)(x + i), (ULONG)(y + j));
-                int c;
-                for (c = 0; c < 4; c++)
-                    d[c] = half_to_float((UWORD)(s[2 * c] | s[2 * c + 1] << 8));
-            }
-        }
+        end = dst + (ULONG)w * 8;
+        vc4_texture_load_box((const UBYTE *)g->rt.hostptr, &g->rt_lay, (uint32_t)l, (uint32_t)k, end, stride,
+                             (uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h);
+        for (j = 0; j < h; j++)
+            ogles2_texels_load_halves((ULONG *)(dst + (ULONG)j * stride), end + (ULONG)j * stride, (ULONG)w);
         return TRUE;
     }
     lv = &g->lay.level[l];
     lb = face_base(g, k) + lv->offset;
     vc4_os_invalidate(lb, lv->stride * lv->padded_height);
+    end = dst + (ULONG)w * (4 - g->lay.cpp);
+    vc4_texture_load_box((const UBYTE *)g->mem.hostptr, &g->lay, (uint32_t)l, (uint32_t)k, end, stride, (uint32_t)x,
+                         (uint32_t)y, (uint32_t)w, (uint32_t)h);
     for (j = 0; j < h; j++)
-        for (i = 0; i < w; i++)
-            unpack1(g->f, g->cls, lb + vc4_texel_offset(lv, g->lay.cpp, (ULONG)(x + i), (ULONG)(y + j)),
-                    dst + (ULONG)j * stride + (ULONG)i * 4);
+        unpack(g->f, g->cls, end + (ULONG)j * stride, (ULONG *)(dst + (ULONG)j * stride), (ULONG)w);
     return TRUE;
 }
 

@@ -42,4 +42,13 @@ void ogles2_texels_load_depth16(ULONG *d, const UBYTE *s, ULONG n);
 void ogles2_texels_load_bytes(ULONG *d, const UBYTE *s, GLenum stored, int mode, ULONG n);
 /* n RGBA floats as RGBA bytes, clamped to 0..1 and rounded */
 void ogles2_texels_float_bytes(ULONG *d, const ULONG *s, int mode, ULONG n);
+
+/* The three 16-bit packings, shared by both backends (their bits are GL's on
+ * both GPUs: red in the top bits; little-endian words): n RGBA8 texels of
+ * the RAM copy (a long each, R in the top byte) into `type`'s packing
+ * (GL_UNSIGNED_SHORT_5_6_5, _4_4_4_4 or _5_5_5_1), two texels a long store
+ * where `d` allows; and n 16-bit words from the 68k's order into the GPU's,
+ * two a long. */
+void ogles2_pack16(GLenum type, const UBYTE *s, UBYTE *d, ULONG n);
+void ogles2_swap16(const UBYTE *s, UBYTE *d, ULONG n);
 #endif

@@ -48,7 +48,7 @@ int main(void)
             }
             if (type == 3 && n % 5 == 0)
                 blk[1] = blk[0];
-            vc4_s3tc_block(blk, type, ours);
+            vc4_s3tc_block(blk, type, ours[0], 16);
             memset(mesa, 0x77, sizeof mesa);
             switch (type) {
             case 0: util_format_dxt1_rgb_unpack_rgba_8unorm(mesa, 16, blk, bytes, 4, 4); break;
