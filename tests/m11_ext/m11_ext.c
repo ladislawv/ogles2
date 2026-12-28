@@ -2,7 +2,7 @@
  * M11 test: the extensions of docs/PI3_PLAN.md 11.3 step 7, taken over from
  * ogles3. On a hidden 128x128 bitmap; nothing to watch. Each part prints
  * what differs.
- *   usage: m11_ext [TEST=vao|unpack] [SEED=n]
+ *   usage: m11_ext [TEST=vao|unpack|map] [SEED=n]
  *   vao     OES_vertex_array_object: objects with buffers, layouts and
  *           element buffers of their own drawn in turn, what a bind changes
  *           and what not, buffers deleted while an object still uses them,
@@ -12,6 +12,9 @@
  *           program's memory, each format, rows as long as the box, the
  *           picture and in between, each alignment, given as an image and as
  *           a part of one, compared with the same box given by itself
+ *   map     EXT_map_buffer_range: static and dynamic vertices and indices
+ *           changed through mapped ranges between draws, some flushed piece
+ *           by piece, every draw compared; errors; the ranges asked for
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -600,6 +603,166 @@ out:
     free(box);
 }
 
+/* ---- map: 16 rectangles of a mesh, a cell each, changed through mappings */
+static void test_map(void)
+{
+    static const char *const fn[] = {"glMapBufferRangeEXT", "glFlushMappedBufferRangeEXT", 0};
+    static const GLubyte tri[6] = {0, 1, 2, 2, 1, 3};
+    static const GLubyte black[4] = {0, 0, 0, 0};
+    const GLbitfield wr = GL_MAP_WRITE_BIT_EXT, fl = GL_MAP_FLUSH_EXPLICIT_BIT_EXT;
+    GLubyte want[16][4], shown[16][4];
+    struct vert v[16 * 4], *m;
+    GLushort ix[16 * 6], *mi;
+    GLuint p = link2(col_vs, col_fs), b[2];
+    GLint i0;
+    void *pt;
+    char msg[120];
+    int way, r, k, n, i, ok;
+    if (!p) {
+        check(0, "map: links");
+        return;
+    }
+    glUseProgram(p);
+    check(listed("GL_EXT_map_buffer_range", fn), "map: listed, its functions found");
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+    for (way = 0; way < 4; way++) { /* static, dynamic; one job, or a flush between the changes */
+        GLenum use = way & 1 ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW;
+        glGenBuffers(2, b);
+        for (k = 0; k < 16; k++) {
+            colour(want[k]);
+            quad_of(k, want[k], v + 4 * k);
+            for (i = 0; i < 6; i++)
+                ix[k * 6 + i] = (GLushort)(k * 4 + tri[i]);
+        }
+        glBindBuffer(GL_ARRAY_BUFFER, b[0]);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(v), v, use);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(struct vert), 0);
+        glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(struct vert), (const void *)8);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, b[1]);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(ix), ix, use);
+        for (ok = 1, r = 0; r < 24 && ok; r++) {
+            glClear(GL_COLOR_BUFFER_BIT);
+            glDrawElements(GL_TRIANGLES, 16 * 6, GL_UNSIGNED_SHORT, 0);
+            if (way & 2)
+                glFlush();
+            memcpy(shown, want, sizeof(shown));
+            k = (int)rnd(16);
+            n = 1 + (int)rnd((ULONG)(16 - k));
+            switch (r % 6) {
+            case 0: /* a range written */
+            case 1: /* the same, invalidated: all of it written */
+                m = glMapBufferRangeEXT(GL_ARRAY_BUFFER, k * 4 * (GLintptr)sizeof(*v), n * 4 * (GLsizeiptr)sizeof(*v),
+                                        wr | (r % 6 ? GL_MAP_INVALIDATE_RANGE_BIT_EXT : 0));
+                for (i = 0; m && i < n; i++) {
+                    colour(want[k + i]);
+                    quad_of(k + i, want[k + i], m + 4 * i);
+                }
+                ok = m && glUnmapBufferOES(GL_ARRAY_BUFFER);
+                break;
+            case 2: /* two pieces of a range flushed */
+                m = glMapBufferRangeEXT(GL_ARRAY_BUFFER, 4 * (GLintptr)sizeof(*v), 15 * 4 * (GLsizeiptr)sizeof(*v),
+                                        wr | fl | GL_MAP_UNSYNCHRONIZED_BIT_EXT);
+                for (i = 0; m && i < 2; i++) {
+                    int c = i ? 9 + (int)rnd(6) : (int)rnd(8);
+                    colour(want[c + 1]);
+                    quad_of(c + 1, want[c + 1], m + 4 * c);
+                    glFlushMappedBufferRangeEXT(GL_ARRAY_BUFFER, c * 4 * (GLintptr)sizeof(*v), 4 * sizeof(*v));
+                }
+                ok = m && glUnmapBufferOES(GL_ARRAY_BUFFER);
+                break;
+            case 3: /* indices: a rectangle taken out, */
+            case 4: /* and all of them back */
+                n = r % 6 == 3 ? 1 : 16;
+                if (n == 16)
+                    k = 0;
+                mi = glMapBufferRangeEXT(GL_ELEMENT_ARRAY_BUFFER, k * 12, n * 12, wr);
+                for (i = 0; mi && i < n * 6; i++)
+                    mi[i] = (GLushort)(n == 1 ? 0 : i / 6 * 4 + tri[i % 6]);
+                ok = mi && glUnmapBufferOES(GL_ELEMENT_ARRAY_BUFFER);
+                if (n == 1)
+                    memcpy(want[k], black, 4);
+                else
+                    for (i = 0; i < 16; i++) { /* what the vertices still say */
+                        m = glMapBufferRangeEXT(GL_ARRAY_BUFFER, i * 4 * (GLintptr)sizeof(*v), sizeof(*v),
+                                                GL_MAP_READ_BIT_EXT);
+                        ok = ok && m;
+                        if (m)
+                            memcpy(want[i], m->c, 4);
+                        glUnmapBufferOES(GL_ARRAY_BUFFER);
+                    }
+                break;
+            case 5: /* all of the buffer given up, written anew */
+                m = glMapBufferRangeEXT(GL_ARRAY_BUFFER, 0, sizeof(v), wr | GL_MAP_INVALIDATE_BUFFER_BIT_EXT);
+                for (i = 0; m && i < 16; i++) {
+                    colour(want[i]);
+                    quad_of(i, want[i], m + 4 * i);
+                }
+                ok = m && glUnmapBufferOES(GL_ARRAY_BUFFER);
+                break;
+            }
+            sprintf(msg, "round %d, drawn before the change", r);
+            ok = ok && cells_are(shown, 16, msg);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glDrawElements(GL_TRIANGLES, 16 * 6, GL_UNSIGNED_SHORT, 0);
+            sprintf(msg, "round %d", r);
+            ok = ok && cells_are(want, 16, msg);
+        }
+        glDeleteBuffers(2, b);
+        sprintf(msg, "map: %s buffers changed 24 times%s", way & 1 ? "dynamic" : "static",
+                way & 2 ? ", the job given to the GPU before" : "");
+        check(ok && error_is(GL_NO_ERROR, "changes"), msg);
+    }
+
+    /* Errors, the pointer, and glMapBufferOES beside it */
+    pt = glMapBufferRangeEXT(GL_ARRAY_BUFFER, 0, 4, wr);
+    ok = !pt && error_is(GL_INVALID_OPERATION, "no buffer");
+    glGenBuffers(1, b);
+    glBindBuffer(GL_ARRAY_BUFFER, b[0]);
+    glBufferData(GL_ARRAY_BUFFER, 64, 0, GL_STATIC_DRAW);
+    pt = glMapBufferRangeEXT(GL_TEXTURE_2D, 0, 4, wr);
+    ok = !pt && error_is(GL_INVALID_ENUM, "a wrong target") && ok;
+    pt = glMapBufferRangeEXT(GL_ARRAY_BUFFER, -4, 4, wr);
+    ok = !pt && error_is(GL_INVALID_VALUE, "a negative offset") && ok;
+    pt = glMapBufferRangeEXT(GL_ARRAY_BUFFER, 48, 17, wr);
+    ok = !pt && error_is(GL_INVALID_VALUE, "past the end") && ok;
+    pt = glMapBufferRangeEXT(GL_ARRAY_BUFFER, 0, 4, wr | 0x100);
+    ok = !pt && error_is(GL_INVALID_VALUE, "an unknown bit") && ok;
+    pt = glMapBufferRangeEXT(GL_ARRAY_BUFFER, 0, 0, wr);
+    ok = !pt && error_is(GL_INVALID_OPERATION, "no length") && ok;
+    pt = glMapBufferRangeEXT(GL_ARRAY_BUFFER, 0, 4, GL_MAP_UNSYNCHRONIZED_BIT_EXT);
+    ok = !pt && error_is(GL_INVALID_OPERATION, "neither read nor written") && ok;
+    pt = glMapBufferRangeEXT(GL_ARRAY_BUFFER, 0, 4, GL_MAP_READ_BIT_EXT | GL_MAP_INVALIDATE_RANGE_BIT_EXT);
+    ok = !pt && error_is(GL_INVALID_OPERATION, "read and invalidated") && ok;
+    pt = glMapBufferRangeEXT(GL_ARRAY_BUFFER, 0, 4, GL_MAP_READ_BIT_EXT | fl);
+    ok = !pt && error_is(GL_INVALID_OPERATION, "flushed, not written") && ok;
+    pt = glMapBufferRangeEXT(GL_ARRAY_BUFFER, 16, 32, wr);
+    ok = ok && pt;
+    ok = !glMapBufferRangeEXT(GL_ARRAY_BUFFER, 0, 4, wr) && error_is(GL_INVALID_OPERATION, "mapped twice") && ok;
+    ok = !glMapBufferOES(GL_ARRAY_BUFFER, GL_WRITE_ONLY_OES) && error_is(GL_INVALID_OPERATION, "OES, mapped") && ok;
+    glFlushMappedBufferRangeEXT(GL_ARRAY_BUFFER, 0, 4);
+    ok = error_is(GL_INVALID_OPERATION, "flushed without the bit") && ok;
+    {
+        void *q = 0;
+        glGetBufferPointervOES(GL_ARRAY_BUFFER, GL_BUFFER_MAP_POINTER_OES, &q);
+        glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_MAPPED_OES, &i0);
+        ok = ok && q == pt && i0 && glUnmapBufferOES(GL_ARRAY_BUFFER);
+        ok = !glUnmapBufferOES(GL_ARRAY_BUFFER) && error_is(GL_INVALID_OPERATION, "unmapped twice") && ok;
+        q = glMapBufferOES(GL_ARRAY_BUFFER, GL_WRITE_ONLY_OES);
+        ok = ok && (GLubyte *)q + 16 == (GLubyte *)pt && glUnmapBufferOES(GL_ARRAY_BUFFER);
+    }
+    pt = glMapBufferRangeEXT(GL_ARRAY_BUFFER, 16, 32, wr | fl);
+    glFlushMappedBufferRangeEXT(GL_ARRAY_BUFFER, 30, 3);
+    ok = pt && error_is(GL_INVALID_VALUE, "flushed past its end") && ok;
+    glFlushMappedBufferRangeEXT(GL_ARRAY_BUFFER, 32, 0);
+    glUnmapBufferOES(GL_ARRAY_BUFFER);
+    check(ok && error_is(GL_NO_ERROR, "the rest"), "map: errors, the pointer, OES_mapbuffer beside it");
+    glDeleteBuffers(1, b);
+    glDisableVertexAttribArray(0);
+    glDisableVertexAttribArray(1);
+    glDeleteProgram(p);
+}
+
 int main(int argc, char **argv)
 {
     LONG t0 = ms();
@@ -635,6 +798,8 @@ int main(int argc, char **argv)
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     if (!only || !strcmp(only, "unpack"))
         test_unpack();
+    if (!only || !strcmp(only, "map"))
+        test_map();
     printf("%d checks, %d failed (%ld ms)\n", checks, failures, (long)(ms() - t0));
     rc = failures ? 10 : 0;
 out:

@@ -2912,6 +2912,9 @@ Done, each with a part of the new test `tests/m11_ext` (package `m11-1`), for bo
   (`ogles2_buffer_release`); before, no buffer outlived its name. `TEST=vao`: 9 checks.
 - **`GL_EXT_unpack_subimage` (2026-12-28):** `GL_UNPACK_ROW_LENGTH_EXT`, `..._SKIP_ROWS_EXT`, `..._SKIP_PIXELS_EXT` (`texture.c`, `unpack_at`): the
   converters take the bytes from row to row instead of an alignment. `glCopyTex*` puts its own aside. `TEST=unpack`: 14 checks, eleven formats.
+- **`GL_EXT_map_buffer_range` (2026-12-28):** `glMapBufferRangeEXT`, `glFlushMappedBufferRangeEXT` (`buffer.c`); `glUnmapBufferOES` ends it. The
+  mapping is the RAM copy, as `glMapBufferOES`'s, but only the range written (or flushed) is converted again, where `glMapBufferOES` drops every
+  copy: the better way for a program that changes part of a static buffer. `TEST=map`: 6 checks.
 
 **Step 8, the whole check on the Pi 4 card.** Step 0's list again and `m10-1`; dEQP-GLES2 whole with the PC compiling (about 80
 minutes; expected: §10's known cases); m2-5's pictures the same byte for byte; the SDL packages (m6-3, m6-4, m7-7, m7-8); `m1_soak`;

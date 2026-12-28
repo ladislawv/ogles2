@@ -68,6 +68,8 @@ struct OGLES2Buffer
     BOOL mapped;             /* OES_mapbuffer: glMapBufferOES handed out the shadow */
     BOOL deleted;            /* its name is gone, a vertex array object still uses it: in the group's orphans */
     BOOL bound_once;         /* a buffer object exists once bound (GLES 2.0 2.9) */
+    ULONG map_offset, map_length; /* the mapping (EXT_map_buffer_range; OES_mapbuffer's: all of it) */
+    GLbitfield map_access;   /* its GL_MAP_*_BIT_EXT; 0: OES_mapbuffer's */
     struct gpu_copy copy[OGLES2_BUFFER_COPIES];
     /* The usage glBufferData gave (GL_BUFFER_USAGE); `usage` is how draws
      * treat it: a static buffer changed again and again while the open job
@@ -644,7 +646,7 @@ void ogles2_glGetBufferParameterivOES(struct OGLES2Context *ctx, GLenum target, 
     ogles2_glGetBufferParameteriv(ctx, target, pname, params);
 }
 
-/* ---- OES_mapbuffer: the mapping is the shadow ---- */
+/* ---- OES_mapbuffer, EXT_map_buffer_range: the mapping is the shadow ---- */
 
 void *ogles2_glMapBufferOES(struct OGLES2Context *ctx, GLenum target, GLenum access)
 {
@@ -661,7 +663,85 @@ void *ogles2_glMapBufferOES(struct OGLES2Context *ctx, GLenum target, GLenum acc
         return 0;
     }
     b->mapped = TRUE;
+    b->map_offset = 0;
+    b->map_length = b->size;
+    b->map_access = 0;
     return b->data;
+}
+
+/* EXT_map_buffer_range. The mapping is the shadow here too: a draw reads its
+ * vertices and indices from the shadow when it is made or from copies made
+ * earlier, so nothing waits for the GPU; what the program wrote goes into
+ * the copies when it is unmapped, or flushed (GL_MAP_FLUSH_EXPLICIT_BIT_EXT).
+ * Unsynchronized and invalidating mappings are the same. The checks are in
+ * Mesa's order (bufferobj.c, validate_map_buffer_range). */
+void *ogles2_glMapBufferRangeEXT(struct OGLES2Context *ctx, GLenum target, GLintptr offset, GLsizeiptr length,
+                                 GLbitfield access)
+{
+    struct OGLES2BufState *bs;
+    struct OGLES2Buffer *b;
+    if (!ogles2_context_valid(ctx) || !(bs = bs_get(ctx)))
+        return 0;
+    if (target != GL_ARRAY_BUFFER && target != GL_ELEMENT_ARRAY_BUFFER) {
+        ogles2_error(ctx, GL_INVALID_ENUM);
+        return 0;
+    }
+    if (!(b = bound(ctx, bs, target))) {
+        ogles2_error(ctx, GL_INVALID_OPERATION);
+        return 0;
+    }
+    if (offset < 0 || length < 0 ||
+        (access & ~(GLbitfield)(GL_MAP_READ_BIT_EXT | GL_MAP_WRITE_BIT_EXT | GL_MAP_INVALIDATE_RANGE_BIT_EXT |
+                                GL_MAP_INVALIDATE_BUFFER_BIT_EXT | GL_MAP_FLUSH_EXPLICIT_BIT_EXT |
+                                GL_MAP_UNSYNCHRONIZED_BIT_EXT))) {
+        ogles2_error(ctx, GL_INVALID_VALUE);
+        return 0;
+    }
+    if (!length || !(access & (GL_MAP_READ_BIT_EXT | GL_MAP_WRITE_BIT_EXT)) ||
+        ((access & GL_MAP_READ_BIT_EXT) && (access & (GL_MAP_INVALIDATE_RANGE_BIT_EXT | GL_MAP_INVALIDATE_BUFFER_BIT_EXT |
+                                                      GL_MAP_UNSYNCHRONIZED_BIT_EXT))) ||
+        ((access & GL_MAP_FLUSH_EXPLICIT_BIT_EXT) && !(access & GL_MAP_WRITE_BIT_EXT))) {
+        ogles2_error(ctx, GL_INVALID_OPERATION);
+        return 0;
+    }
+    if ((ULONG)offset + (ULONG)length > b->size) {
+        ogles2_error(ctx, GL_INVALID_VALUE);
+        return 0;
+    }
+    if (b->mapped) {
+        ogles2_error(ctx, GL_INVALID_OPERATION);
+        return 0;
+    }
+    b->mapped = TRUE;
+    b->map_offset = (ULONG)offset;
+    b->map_length = (ULONG)length;
+    b->map_access = access;
+    return b->data + offset;
+}
+
+/* Bytes [offset, offset + length) of the mapping written. */
+void ogles2_glFlushMappedBufferRangeEXT(struct OGLES2Context *ctx, GLenum target, GLintptr offset, GLsizeiptr length)
+{
+    struct OGLES2BufState *bs;
+    struct OGLES2Buffer *b;
+    if (!ogles2_context_valid(ctx) || !(bs = bs_get(ctx)))
+        return;
+    if (target != GL_ARRAY_BUFFER && target != GL_ELEMENT_ARRAY_BUFFER) {
+        ogles2_error(ctx, GL_INVALID_ENUM);
+        return;
+    }
+    if (!(b = bound(ctx, bs, target)) || !b->mapped || !(b->map_access & GL_MAP_FLUSH_EXPLICIT_BIT_EXT)) {
+        ogles2_error(ctx, GL_INVALID_OPERATION);
+        return;
+    }
+    if (offset < 0 || length < 0 || (ULONG)offset + (ULONG)length > b->map_length) {
+        ogles2_error(ctx, GL_INVALID_VALUE);
+        return;
+    }
+    if (!length)
+        return;
+    changed(b, b->map_offset + (ULONG)offset, (ULONG)length);
+    patch_copies(ctx, b, b->map_offset + (ULONG)offset, (ULONG)length);
 }
 
 GLboolean ogles2_glUnmapBufferOES(struct OGLES2Context *ctx, GLenum target)
@@ -679,6 +759,13 @@ GLboolean ogles2_glUnmapBufferOES(struct OGLES2Context *ctx, GLenum target)
         return GL_FALSE;
     }
     b->mapped = FALSE;
+    if (b->map_access) { /* a range: what was written, unless flushed already */
+        if ((b->map_access & GL_MAP_WRITE_BIT_EXT) && !(b->map_access & GL_MAP_FLUSH_EXPLICIT_BIT_EXT)) {
+            changed(b, b->map_offset, b->map_length);
+            patch_copies(ctx, b, b->map_offset, b->map_length);
+        }
+        return GL_TRUE;
+    }
     /* Anything may have changed: every copy starts afresh. */
     if (b->acting) {
         b->act_job = ctx->job_serial;
@@ -711,7 +798,7 @@ void ogles2_glGetBufferPointervOES(struct OGLES2Context *ctx, GLenum target, GLe
         ogles2_error(ctx, GL_INVALID_OPERATION);
         return;
     }
-    *params = b->mapped ? b->data : 0;
+    *params = b->mapped ? b->data + b->map_offset : 0;
 }
 
 /* ---- for the rest of the library ---- */
