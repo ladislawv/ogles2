@@ -142,6 +142,13 @@ struct OGLES2State
     GLint clear_stencil;
 };
 
+/* Where the texels of glTexImage2D and glTexSubImage2D lie (glPixelStorei;
+ * the last three EXT_unpack_subimage's). */
+struct OGLES2Unpack
+{
+    GLint alignment, row_length, skip_rows, skip_pixels;
+};
+
 struct OGLES2Buffer; /* buffer.c */
 
 /* glVertexAttribPointer state, one per generic attribute. */
@@ -631,7 +638,8 @@ struct OGLES2Context
     struct OGLES2Draw *draw;        /* draw.c's per-context state, NULL until the first draw */
     void *be_draw;                  /* and the backend's (backend.h), NULL until its first draw */
     struct OGLES2TexState *tex;     /* texture.c's, NULL until first used */
-    UBYTE unpack_alignment, pack_alignment; /* glPixelStorei */
+    struct OGLES2Unpack unpack;     /* glPixelStorei, GL_UNPACK_* */
+    UBYTE pack_alignment;           /* and GL_PACK_ALIGNMENT */
     ULONG job_serial;               /* the open job's, unique across contexts (job.c); objects note the
                                      * last job that used them */
     struct OGLES2BufState *buf;     /* buffer.c's, NULL until first used */

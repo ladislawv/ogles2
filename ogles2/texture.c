@@ -788,16 +788,40 @@ void ogles2_glPixelStorei(struct OGLES2Context *ctx, GLenum pname, GLint param)
 {
     if (!ogles2_context_valid(ctx))
         return;
-    if (param != 1 && param != 2 && param != 4 && param != 8) {
-        ogles2_error(ctx, GL_INVALID_VALUE);
+    switch (pname) {
+    case GL_UNPACK_ALIGNMENT:
+    case GL_PACK_ALIGNMENT:
+        if (param != 1 && param != 2 && param != 4 && param != 8)
+            break;
+        if (pname == GL_UNPACK_ALIGNMENT)
+            ctx->unpack.alignment = param;
+        else
+            ctx->pack_alignment = (UBYTE)param;
+        return;
+    case GL_UNPACK_ROW_LENGTH_EXT: /* EXT_unpack_subimage */
+    case GL_UNPACK_SKIP_ROWS_EXT:
+    case GL_UNPACK_SKIP_PIXELS_EXT:
+        if (param < 0)
+            break;
+        *(pname == GL_UNPACK_ROW_LENGTH_EXT  ? &ctx->unpack.row_length
+          : pname == GL_UNPACK_SKIP_ROWS_EXT ? &ctx->unpack.skip_rows
+                                             : &ctx->unpack.skip_pixels) = param;
+        return;
+    default:
+        ogles2_error(ctx, GL_INVALID_ENUM);
         return;
     }
-    if (pname == GL_UNPACK_ALIGNMENT)
-        ctx->unpack_alignment = (UBYTE)param;
-    else if (pname == GL_PACK_ALIGNMENT)
-        ctx->pack_alignment = (UBYTE)param;
-    else
-        ogles2_error(ctx, GL_INVALID_ENUM);
+    ogles2_error(ctx, GL_INVALID_VALUE);
+}
+
+/* The first texel of a box `w` texels wide, `bpp` bytes each, that the
+ * program has at `pixels`, and the bytes from a row to the next (*row). */
+static const UBYTE *unpack_at(const struct OGLES2Context *ctx, const void *pixels, int w, int bpp, ULONG *row)
+{
+    const struct OGLES2Unpack *u = &ctx->unpack;
+    ULONG a = (ULONG)u->alignment;
+    *row = ((ULONG)(u->row_length ? u->row_length : w) * (ULONG)bpp + a - 1) & ~(a - 1);
+    return (const UBYTE *)pixels + (ULONG)u->skip_rows * *row + (ULONG)u->skip_pixels * (ULONG)bpp;
 }
 
 /* glGet* for the texture state (state.c asks). */
@@ -810,7 +834,10 @@ BOOL ogles2_texture_query(struct OGLES2Context *ctx, GLenum pname, GLint *v)
     case GL_TEXTURE_BINDING_CUBE_MAP: *v = ts ? (GLint)ts->unitcube[ts->active]->name : 0; return TRUE;
     case GL_TEXTURE_BINDING_RECTANGLE: *v = ts ? (GLint)ts->unitrect[ts->active]->name : 0; return TRUE;
     case GL_MAX_RECTANGLE_TEXTURE_SIZE: *v = MAX_SIZE; return TRUE;
-    case GL_UNPACK_ALIGNMENT:     *v = ctx->unpack_alignment; return TRUE;
+    case GL_UNPACK_ALIGNMENT:     *v = ctx->unpack.alignment; return TRUE;
+    case GL_UNPACK_ROW_LENGTH_EXT:  *v = ctx->unpack.row_length; return TRUE;
+    case GL_UNPACK_SKIP_ROWS_EXT:   *v = ctx->unpack.skip_rows; return TRUE;
+    case GL_UNPACK_SKIP_PIXELS_EXT: *v = ctx->unpack.skip_pixels; return TRUE;
     case GL_PACK_ALIGNMENT:       *v = ctx->pack_alignment; return TRUE;
     case GL_MAX_TEXTURE_SIZE:
     case GL_MAX_CUBE_MAP_TEXTURE_SIZE: *v = MAX_SIZE; return TRUE;
@@ -920,19 +947,17 @@ static UBYTE x4(UWORD v) { return (UBYTE)((v << 4) | v); }
 
 /* Floats or half floats of the application's format into RGBA floats (the
  * conventions of the RGBA8 copy: LUMINANCE (L,L,L,1), ALPHA (0,0,0,A)). */
-static void convert_float(UBYTE *dst, ULONG dst_stride, const UBYTE *src, GLenum format, GLenum type,
-                          int w, int h, int align)
+static void convert_float(UBYTE *dst, ULONG dst_stride, const UBYTE *src, ULONG src_stride, GLenum format,
+                          GLenum type, int w, int h)
 {
-    ULONG src_stride = ((ULONG)(w * components(format) * (type == GL_FLOAT ? 4 : 2)) + align - 1) & ~(ULONG)(align - 1);
     for (; h; h--, src += src_stride, dst += dst_stride)
         ogles2_texels_float((ULONG *)dst, src, format, type, (ULONG)w);
 }
 
 /* Depth values into the stored depth word (CLASS_DEPTH16/24). */
-static void convert_depth(UBYTE *dst, ULONG dst_stride, const UBYTE *src, GLenum type, int w, int h,
-                          int align)
+static void convert_depth(UBYTE *dst, ULONG dst_stride, const UBYTE *src, ULONG src_stride, GLenum type, int w,
+                          int h)
 {
-    ULONG src_stride = ((ULONG)(w * (type == GL_UNSIGNED_SHORT ? 2 : 4)) + align - 1) & ~(ULONG)(align - 1);
     for (; h; h--, src += src_stride, dst += dst_stride)
         ogles2_texels_depth((ULONG *)dst, src, type, (ULONG)w);
 }
@@ -1091,22 +1116,20 @@ static BOOL convert_row(ULONG *d, const UBYTE *s, GLenum format, GLenum type, in
     return FALSE;
 }
 
-/* w x h pixels of the application's (format, type) at src, rows aligned to
- * the unpack alignment, into the RAM copy at dst (dst_stride bytes per row)
+/* w x h pixels of the application's (format, type) at src, src_stride bytes
+ * per row (unpack_at), into the RAM copy at dst (dst_stride bytes per row)
  * in the class of (format, type). */
-static void convert(UBYTE *dst, ULONG dst_stride, const UBYTE *src, GLenum format, GLenum type,
-                    int w, int h, int align)
+static void convert(UBYTE *dst, ULONG dst_stride, const UBYTE *src, ULONG src_stride, GLenum format, GLenum type,
+                    int w, int h)
 {
-    GLenum err;
-    int bpp = pixel_size(format, type, &err), x, y;
-    ULONG src_stride = ((ULONG)(w * bpp) + align - 1) & ~(ULONG)(align - 1);
+    int x, y;
     switch (class_of(format, type)) {
     case CLASS_FLOAT:
-        convert_float(dst, dst_stride, src, format, type, w, h, align);
+        convert_float(dst, dst_stride, src, src_stride, format, type, w, h);
         return;
     case CLASS_DEPTH16:
     case CLASS_DEPTH24:
-        convert_depth(dst, dst_stride, src, type, w, h, align);
+        convert_depth(dst, dst_stride, src, src_stride, type, w, h);
         return;
     }
     if (!((ULONG)dst & 3) && !(dst_stride & 3) && convert_row((ULONG *)dst, src, format, type, 0)) {
@@ -1601,8 +1624,9 @@ static void tex_image(struct OGLES2Context *ctx, GLenum target, GLint level, GLi
     struct OGLES2Texture *t;
     GLenum err;
     UBYTE *img;
-    ULONG cb;
-    int k;
+    const UBYTE *src;
+    ULONG cb, row = 0;
+    int k, bpp;
     BOOL direct;
     if (!ogles2_context_valid(ctx) || !(ts = ts_get(ctx)))
         return;
@@ -1610,7 +1634,7 @@ static void tex_image(struct OGLES2Context *ctx, GLenum target, GLint level, GLi
         ogles2_error(ctx, GL_INVALID_ENUM);
         return;
     }
-    if (!pixel_size(format, type, &err)) {
+    if (!(bpp = pixel_size(format, type, &err))) {
         ogles2_error(ctx, err);
         return;
     }
@@ -1658,16 +1682,16 @@ static void tex_image(struct OGLES2Context *ctx, GLenum target, GLint level, GLi
     }
     if (class_of(format, type) != CLASS_RGBA8)
         ogles2_wide_seen |= wide_class(format, type);
+    src = pixels ? unpack_at(ctx, pixels, width, bpp, &row) : 0;
     if (img && pixels && !direct)
-        convert(img, (ULONG)width * cb, pixels, format, type, width, height, ctx->unpack_alignment);
+        convert(img, (ULONG)width * cb, src, row, format, type, width, height);
     set_level(ctx, t, k, level, img, width, height, format, type, pixels != 0, direct);
     if (direct) { /* its texels as given, the RAM copy behind them; else converted after all */
         struct OGLES2Face *f = &t->f[k];
-        ULONG row = ((ULONG)width * 2 + (ULONG)ctx->unpack_alignment - 1) & ~(ULONG)(ctx->unpack_alignment - 1);
-        if (raw16_keep(f, level, (const UBYTE *)pixels, row, 0, 0, width, height))
+        if (raw16_keep(f, level, src, row, 0, 0, width, height))
             f->stale |= 1UL << level;
         else
-            convert(img, (ULONG)width * cb, pixels, format, type, width, height, ctx->unpack_alignment);
+            convert(img, (ULONG)width * cb, src, row, format, type, width, height);
         if (t->gpu && consistent(f, level) && ogles2_backend->tex_holds(t, k, level))
             upload_level(t, k, level);
     }
@@ -1730,15 +1754,16 @@ static void tex_sub_image(struct OGLES2Context *ctx, GLenum target, GLint level,
     struct OGLES2Face *f;
     GLenum err;
     UBYTE *sub;
-    ULONG cb;
-    int k;
+    const UBYTE *src;
+    ULONG cb, row;
+    int k, bpp;
     if (!ogles2_context_valid(ctx) || !(ts = ts_get(ctx)))
         return;
     if (target != GL_TEXTURE_2D && target != GL_TEXTURE_RECTANGLE && !face_target(target)) {
         ogles2_error(ctx, GL_INVALID_ENUM);
         return;
     }
-    if (!pixel_size(format, type, &err)) {
+    if (!(bpp = pixel_size(format, type, &err))) {
         ogles2_error(ctx, err);
         return;
     }
@@ -1769,13 +1794,12 @@ static void tex_sub_image(struct OGLES2Context *ctx, GLenum target, GLint level,
      * a box in the level's own 16-bit packing kept as given instead, the RAM
      * copy left behind it (b303921). */
     sub = f->shadow[level] + ((ULONG)yoffset * f->w[level] + xoffset) * cb;
+    src = unpack_at(ctx, pixels, width, bpp, &row);
     if (type == f->type[level] && packed16(ctx, format, type) &&
-        raw16_keep(f, level, (const UBYTE *)pixels,
-                   ((ULONG)width * 2 + (ULONG)ctx->unpack_alignment - 1) & ~(ULONG)(ctx->unpack_alignment - 1), xoffset,
-                   yoffset, width, height)) {
+        raw16_keep(f, level, src, row, xoffset, yoffset, width, height)) {
         f->stale |= 1UL << level;
     } else {
-        convert(sub, (ULONG)f->w[level] * cb, pixels, format, type, width, height, ctx->unpack_alignment);
+        convert(sub, (ULONG)f->w[level] * cb, src, row, format, type, width, height);
         raw16_pack_box(f, level, xoffset, yoffset, width, height);
     }
     f->blank &= ~(1UL << level);
@@ -1848,11 +1872,14 @@ static UBYTE *read_region(struct OGLES2Context *ctx, GLint x, GLint y, GLsizei w
     return out;
 }
 
+static const struct OGLES2Unpack tight = {1, 0, 0, 0}; /* read_region's */
+
 void ogles2_glCopyTexImage2D(struct OGLES2Context *ctx, GLenum target, GLint level,
                              GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height,
                              GLint border)
 {
-    UBYTE *img, unpack;
+    UBYTE *img;
+    struct OGLES2Unpack unpack;
     if (!ogles2_context_valid(ctx))
         return;
     if (target != GL_TEXTURE_2D && target != GL_TEXTURE_RECTANGLE && !face_target(target)) {
@@ -1891,18 +1918,19 @@ void ogles2_glCopyTexImage2D(struct OGLES2Context *ctx, GLenum target, GLint lev
         ogles2_error(ctx, GL_OUT_OF_MEMORY);
         return;
     }
-    unpack = ctx->unpack_alignment;
-    ctx->unpack_alignment = 1;
+    unpack = ctx->unpack;
+    ctx->unpack = tight;
     ogles2_glTexImage2D(ctx, target, level, (GLint)internalformat, width, height, 0, internalformat,
                         GL_UNSIGNED_BYTE, img);
-    ctx->unpack_alignment = unpack;
+    ctx->unpack = unpack;
     FreeVec(img);
 }
 
 void ogles2_glCopyTexSubImage2D(struct OGLES2Context *ctx, GLenum target, GLint level, GLint xoffset,
                                 GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height)
 {
-    UBYTE *img, unpack;
+    UBYTE *img;
+    struct OGLES2Unpack unpack;
     GLenum fmt;
     if (!ogles2_context_valid(ctx))
         return;
@@ -1949,11 +1977,11 @@ void ogles2_glCopyTexSubImage2D(struct OGLES2Context *ctx, GLenum target, GLint 
         ogles2_error(ctx, GL_OUT_OF_MEMORY);
         return;
     }
-    unpack = ctx->unpack_alignment;
-    ctx->unpack_alignment = 1;
+    unpack = ctx->unpack;
+    ctx->unpack = tight;
     ogles2_glTexSubImage2D(ctx, target, level, xoffset, yoffset, width, height, fmt,
                            GL_UNSIGNED_BYTE, img);
-    ctx->unpack_alignment = unpack;
+    ctx->unpack = unpack;
     FreeVec(img);
 }
 

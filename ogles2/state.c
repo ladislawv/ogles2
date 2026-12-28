@@ -79,7 +79,8 @@ void ogles2_state_init(struct OGLES2Context *ctx)
         s->stencil_value_mask[i] = s->stencil_write_mask[i] = ~0U;
     }
     s->clear_stencil = 0;
-    ctx->unpack_alignment = ctx->pack_alignment = 4;
+    ctx->unpack.alignment = 4; /* the rest 0 */
+    ctx->pack_alignment = 4;
 }
 
 BOOL ogles2_state_dither(struct OGLES2Context *ctx)

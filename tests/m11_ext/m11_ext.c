@@ -2,12 +2,16 @@
  * M11 test: the extensions of docs/PI3_PLAN.md 11.3 step 7, taken over from
  * ogles3. On a hidden 128x128 bitmap; nothing to watch. Each part prints
  * what differs.
- *   usage: m11_ext [TEST=vao] [SEED=n]
+ *   usage: m11_ext [TEST=vao|unpack] [SEED=n]
  *   vao     OES_vertex_array_object: objects with buffers, layouts and
  *           element buffers of their own drawn in turn, what a bind changes
  *           and what not, buffers deleted while an object still uses them,
  *           objects deleted, errors, object 0 with the program's memory, no
  *           memory lost
+ *   unpack  EXT_unpack_subimage: a box out of a larger picture in the
+ *           program's memory, each format, rows as long as the box, the
+ *           picture and in between, each alignment, given as an image and as
+ *           a part of one, compared with the same box given by itself
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -401,6 +405,201 @@ out:
     check((long)before - (long)after < 512L << 10, msg);
 }
 
+/* ---- unpack */
+#define PW 53 /* the picture: 53 by 41 texels, up to 16 bytes each */
+#define PH 41
+#ifndef GL_HALF_FLOAT_OES
+#define GL_HALF_FLOAT_OES 0x8D61
+#endif
+#ifndef GL_BGRA_EXT
+#define GL_BGRA_EXT 0x80E1
+#endif
+static const char *tex_vs = "attribute vec4 pos; void main() { gl_Position = vec4(pos.xy, 0.0, 1.0); }\n";
+static const char *tex_fs =
+    "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"
+    "uniform sampler2D tex; uniform vec2 size;\n"
+    "void main() { gl_FragColor = texture2D(tex, gl_FragCoord.xy / size); }\n";
+
+static GLuint texture_new(void)
+{
+    GLuint t;
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    return t;
+}
+
+/* The bound texture, w by h texels, a pixel each */
+static void texture_read(GLuint p, int w, int h, GLubyte *to)
+{
+    static const GLfloat cover[6] = {-1, -1, 3, -1, -1, 3};
+    glUniform2f(glGetUniformLocation(p, "size"), (GLfloat)w, (GLfloat)h);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, cover);
+    glEnableVertexAttribArray(0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, to);
+}
+
+static void unpack_state(int align, int row, int rows, int pixels)
+{
+    glPixelStorei(GL_UNPACK_ALIGNMENT, align);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH_EXT, row);
+    glPixelStorei(GL_UNPACK_SKIP_ROWS_EXT, rows);
+    glPixelStorei(GL_UNPACK_SKIP_PIXELS_EXT, pixels);
+}
+
+static void test_unpack(void)
+{
+    static const struct {
+        const char *name;
+        GLenum format, type;
+        int bpp;
+    } f[] = {{"RGBA8", GL_RGBA, GL_UNSIGNED_BYTE, 4},
+             {"BGRA8", GL_BGRA_EXT, GL_UNSIGNED_BYTE, 4},
+             {"RGB8", GL_RGB, GL_UNSIGNED_BYTE, 3},
+             {"LUMINANCE_ALPHA", GL_LUMINANCE_ALPHA, GL_UNSIGNED_BYTE, 2},
+             {"LUMINANCE", GL_LUMINANCE, GL_UNSIGNED_BYTE, 1},
+             {"ALPHA", GL_ALPHA, GL_UNSIGNED_BYTE, 1},
+             {"565", GL_RGB, GL_UNSIGNED_SHORT_5_6_5, 2},
+             {"4444", GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4, 2},
+             {"5551", GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, 2},
+             {"float RGBA", GL_RGBA, GL_FLOAT, 16},
+             {"half-float RGB", GL_RGB, GL_HALF_FLOAT_OES, 6}};
+    static const int al[4] = {1, 2, 4, 8};
+    static GLubyte a[W * H * 4], b[W * H * 4];
+    GLubyte *pic = malloc((PW * 16 + 8) * PH + 64), *box = malloc(PW * PH * 16);
+    GLuint p = link2(tex_vs, tex_fs), t, u;
+    GLint v[4], was;
+    char msg[120];
+    int k, n, i, y, ok;
+    if (!p || !pic || !box) {
+        check(0, "unpack: links, memory");
+        goto out;
+    }
+    glUseProgram(p);
+    glUniform1i(glGetUniformLocation(p, "tex"), 0);
+    check(listed("GL_EXT_unpack_subimage", 0), "unpack: listed");
+    ok = 1;
+    glGetIntegerv(GL_UNPACK_ROW_LENGTH_EXT, &v[0]);
+    glGetIntegerv(GL_UNPACK_SKIP_ROWS_EXT, &v[1]);
+    glGetIntegerv(GL_UNPACK_SKIP_PIXELS_EXT, &v[2]);
+    ok = !v[0] && !v[1] && !v[2];
+    unpack_state(8, 100, 7, 9);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH_EXT, -1);
+    ok = error_is(GL_INVALID_VALUE, "a negative row length") && ok;
+    glPixelStorei(GL_UNPACK_SKIP_ROWS_EXT, -1);
+    ok = error_is(GL_INVALID_VALUE, "negative rows") && ok;
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 3);
+    ok = error_is(GL_INVALID_VALUE, "an alignment of 3") && ok;
+    glPixelStorei(0x0CF0, 1); /* GL_UNPACK_SWAP_BYTES */
+    ok = error_is(GL_INVALID_ENUM, "swapped bytes") && ok;
+    glGetIntegerv(GL_UNPACK_ROW_LENGTH_EXT, &v[0]);
+    glGetIntegerv(GL_UNPACK_SKIP_ROWS_EXT, &v[1]);
+    glGetIntegerv(GL_UNPACK_SKIP_PIXELS_EXT, &v[2]);
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &v[3]);
+    glGetIntegerv(GL_PACK_ALIGNMENT, &was);
+    check(ok && v[0] == 100 && v[1] == 7 && v[2] == 9 && v[3] == 8 && was == 1 && error_is(GL_NO_ERROR, "state"),
+          "unpack: the parameters kept, wrong ones refused");
+    for (k = 0; k < (int)(sizeof(f) / sizeof(f[0])); k++) {
+        int bpp = f[k].bpp;
+        for (ok = 1, n = 0; n < 16 && ok; n++) {
+            int w = 1 + (int)rnd(PW - 4), h = 1 + (int)rnd(PH - 4), sp = (int)rnd((ULONG)(PW - w)),
+                sr = (int)rnd((ULONG)(PH - h)), row = n & 3 ? PW : n & 4 ? 0 : sp + w, align = al[rnd(4)];
+            ULONG stride = ((ULONG)(row ? row : w) * bpp + align - 1) & ~(ULONG)(align - 1);
+            if (!row) /* rows as long as the box */
+                sp = 0;
+            for (i = 0; i < (PW * 16 + 8) * PH; i++)
+                pic[i] = (GLubyte)rnd(256);
+            if (f[k].type == GL_FLOAT)
+                for (i = 0; i < PH; i++)
+                    for (y = 0; y < PW * 4; y++)
+                        *(GLfloat *)(void *)(pic + (ULONG)i * stride + (ULONG)y * 4) = (GLfloat)rnd(256) / 255.0f;
+            if (f[k].type == GL_HALF_FLOAT_OES) /* 0.5 up to 1 */
+                for (i = 0; i + 1 < (PW * 16 + 8) * PH; i += 2)
+                    pic[i] = (GLubyte)(0x38 + (pic[i] & 3));
+            for (y = 0; y < h; y++)
+                memcpy(box + (ULONG)y * w * bpp, pic + (ULONG)(sr + y) * stride + (ULONG)sp * bpp, (ULONG)w * bpp);
+            t = texture_new(); /* the box by itself */
+            unpack_state(1, 0, 0, 0);
+            glTexImage2D(GL_TEXTURE_2D, 0, f[k].format, w, h, 0, f[k].format, f[k].type, box);
+            texture_read(p, w, h, a);
+            u = texture_new();
+            unpack_state(align, row, sr, sp);
+            glTexImage2D(GL_TEXTURE_2D, 0, f[k].format, w, h, 0, f[k].format, f[k].type, pic);
+            texture_read(p, w, h, b);
+            ok = !memcmp(a, b, (ULONG)w * h * 4);
+            if (!ok)
+                printf("     %s, an image: %d by %d from %d, %d, rows of %d, alignment %d\n", f[k].name, w, h, sp, sr,
+                       row, align);
+            /* the same as a part of a larger level, whole and drawn before */
+            for (i = 0; i < 2; i++) {
+                GLuint q = i ? u : t;
+                glBindTexture(GL_TEXTURE_2D, q);
+                unpack_state(1, 0, 0, 0);
+                memset(px, 0x40, sizeof(px));
+                glTexImage2D(GL_TEXTURE_2D, 0, f[k].format, w + 3, h + 2, 0, f[k].format, f[k].type,
+                             f[k].bpp > 4 ? 0 : (const void *)px);
+                texture_read(p, w + 3, h + 2, i ? b : a);
+                if (i)
+                    unpack_state(align, row, sr, sp);
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 2, 1, w, h, f[k].format, f[k].type, i ? pic : box);
+                texture_read(p, w + 3, h + 2, i ? b : a);
+            }
+            if (memcmp(a, b, (ULONG)(w + 3) * (h + 2) * 4)) {
+                printf("     %s, a part: %d by %d from %d, %d, rows of %d, alignment %d\n", f[k].name, w, h, sp, sr,
+                       row, align);
+                ok = 0;
+            }
+            glDeleteTextures(1, &t);
+            glDeleteTextures(1, &u);
+        }
+        unpack_state(1, 0, 0, 0);
+        sprintf(msg, "unpack: %s, 16 boxes as an image and as a part", f[k].name);
+        check(ok && error_is(GL_NO_ERROR, f[k].name), msg);
+    }
+
+    /* glCopyTexImage2D, glCopyTexSubImage2D and glGenerateMipmap do not look at them */
+    for (ok = 1, i = 0; i < 2; i++) {
+        t = texture_new();
+        for (y = 0; y < 16 * 16 * 4; y++)
+            box[y] = (GLubyte)(y * 7 + i);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 16, 16, 0, GL_RGBA, GL_UNSIGNED_BYTE, box);
+        texture_read(p, 16, 16, a);
+        u = texture_new();
+        unpack_state(8, 99, 5, 3);
+        glCopyTexImage2D(GL_TEXTURE_2D, 0, i ? GL_LUMINANCE : GL_RGBA, 0, 0, 16, 16, 0);
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 4, 4, 4, 4, 8, 8);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        texture_read(p, 16, 16, b);
+        for (y = 0; y < 16 * 16 * 4; y++) {
+            int wantv = (y & 3) == 3 && i ? 255 : a[i ? y & ~3 : y];
+            if (b[y] != wantv) {
+                printf("     copied %s: byte %d is %d, not %d\n", i ? "LUMINANCE" : "RGBA", y, b[y], wantv);
+                ok = 0;
+                break;
+            }
+        }
+        glGetIntegerv(GL_UNPACK_ROW_LENGTH_EXT, &v[0]);
+        glGetIntegerv(GL_UNPACK_SKIP_PIXELS_EXT, &v[2]);
+        ok = ok && v[0] == 99 && v[2] == 3;
+        unpack_state(1, 0, 0, 0);
+        glDeleteTextures(1, &t);
+        glDeleteTextures(1, &u);
+    }
+    check(ok && error_is(GL_NO_ERROR, "copies"), "unpack: a copy from the framebuffer does not take them");
+out:
+    unpack_state(1, 0, 0, 0);
+    glDisableVertexAttribArray(0);
+    glDeleteProgram(p);
+    free(pic);
+    free(box);
+}
+
 int main(int argc, char **argv)
 {
     LONG t0 = ms();
@@ -434,6 +633,8 @@ int main(int argc, char **argv)
     aglMakeCurrent(ctx);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    if (!only || !strcmp(only, "unpack"))
+        test_unpack();
     printf("%d checks, %d failed (%ld ms)\n", checks, failures, (long)(ms() - t0));
     rc = failures ? 10 : 0;
 out:

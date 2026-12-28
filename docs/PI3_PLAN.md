@@ -2910,6 +2910,8 @@ Done, each with a part of the new test `tests/m11_ext` (package `m11-1`), for bo
 - **`GL_OES_vertex_array_object` (2026-12-28):** `ogles2/vao.c` as in ogles3 1.1: the context's arrays are the bound object's, used in place
   (`ctx->array`, object 0's `ctx->array0`). A buffer deleted while an object not bound uses it stays until the last one lets go of it
   (`ogles2_buffer_release`); before, no buffer outlived its name. `TEST=vao`: 9 checks.
+- **`GL_EXT_unpack_subimage` (2026-12-28):** `GL_UNPACK_ROW_LENGTH_EXT`, `..._SKIP_ROWS_EXT`, `..._SKIP_PIXELS_EXT` (`texture.c`, `unpack_at`): the
+  converters take the bytes from row to row instead of an alignment. `glCopyTex*` puts its own aside. `TEST=unpack`: 14 checks, eleven formats.
 
 **Step 8, the whole check on the Pi 4 card.** Step 0's list again and `m10-1`; dEQP-GLES2 whole with the PC compiling (about 80
 minutes; expected: §10's known cases); m2-5's pictures the same byte for byte; the SDL packages (m6-3, m6-4, m7-7, m7-8); `m1_soak`;
