@@ -808,7 +808,7 @@ BOOL ogles2_texture_image(const struct OGLES2Texture *t, int k, int l, UWORD *w,
 BOOL ogles2_texture_renderable(const struct OGLES2Texture *t, int k, int l);
 /* That image is half-float: a 64-bit render target (16F in the tile buffer). */
 BOOL ogles2_texture_half(const struct OGLES2Texture *t, int k, int l);
-UWORD ogles2_float_to_half(GLfloat f); /* IEEE half precision, by the bits (texture.c) */
+UWORD ogles2_float_to_half(GLfloat f); /* IEEE half precision, by the bits (texels.c) */
 /* glCopyTex* on the GPU (copy.c): the default framebuffer's region tiled by
  * the TFU into a scratch texture (0: could not); unit 0's 2D texture swapped
  * for the copy's draw; a framebuffer's colour texture sampled level 0,

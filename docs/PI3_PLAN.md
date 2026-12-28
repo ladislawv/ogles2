@@ -2557,7 +2557,7 @@ were written on, read that section's "Another machine" first.
    - **Owed on the Pi 3 card still:** the upload package, `p5-1`, Quake III with `r_swapInterval 1` and
      destroyed against preserved.
 
-## 11. Plan: ogles3 1.1's work in this library (2026-12-28; steps 1 and 2 done, step 3 in work)
+## 11. Plan: ogles3 1.1's work in this library (2026-12-28; steps 1 to 3 done, step 4 in work)
 
 ogles3 grew from this library's Pi 4 code. Its release 1.1 (December 2026) has fixes and speed work, made since November, in code
 that is still the same here. This section says what comes over, in which order, and how each part is checked. Only code was
@@ -2613,7 +2613,7 @@ Steps 1 and 2 bring the most. A beta could be made after any step from 1 on, but
   `fbo_scene_draw`). Package `perf-1` runs all four with two libraries by turns; `tools/perf/abcmp.py` makes the table of its results,
   the best of the rounds for each line; `tools/perf/lib99.sh` builds the libraries to compare, from a revision or the files as they are.
 - `convbench`, `memcheck` and `texelcheck`, which compare CPU loops with the ones they replace, come with step 3.
-- **Done (2026-12-28):** `tests/m10_change`, package `m10-1`: ogles3's checks of index ranges, of buffers changed in place, of repeated
+- **Done (2026-12-28):** `tests/m10_change`, package `m10-1` (`TEST=mesh` since step 3): ogles3's checks of index ranges, of buffers changed in place, of repeated
   draws, and of buffers and textures changed at random between draws against a model (`m8_draw`, `m8_updates`); new, a static buffer
   of 24 KB given again before each of 600 draws of one frame, and the memory after its context's end. `m6_msaa` draws scenes at random
   whole and in parts and compares every pixel (`e7ae961`'s check); `m5_fbo` changes a complete object's attachments between draws
@@ -2773,6 +2773,15 @@ Done, each with its figures on the Pi 4 card:
   memory (not proven). Strips of 256 KB: no difference. New check `TEST=mesh` in `m10-1`: five layouts over 128 KB, every vertex a pixel, buffers new,
   changed across a strip's end, patched and given anew; a library with one vertex a strip left out fails 12 of its checks. m10-1, m2-4, m4-1,
   m5-1, m6-6 and m7-5 pass, m2-5's pictures are identical.
+- **Rows of texels, done (2026-12-28).** `ogles2/texels.c`, one file for both backends: float and depth images into the RAM copy, from
+  it into the Pi 4's formats and the Pi 3's planes, and back. They were slow here (370 ns a half-float texel), so the "only if" is
+  answered. `ogles2-perf-1-20261228-163333`, us before -> after: 256x256 half-float RGBA 24,800 -> 6,700, RGB 22,300 -> 6,000, luminance
+  8,600 -> 2,200; float RGBA 12,000 -> 7,100; depth 24/8 2,900 -> 870; `glReadPixels` of 640x480 10,800 -> 5,500; mipmaps made by the CPU a
+  quarter to a half less. Draws as before (`drawbench`). `texelcheck` in `m10-2` compares every row with the code before, odd
+  addresses, NaNs and all 65,536 halves (2,129 checks). m4-1, m5-1, m6-6, m6-8, m7-4 and m7-5 pass, m2-5's pictures are
+  identical. Not taken over: ogles3 keeps such texels as they were given (8 ns a texel); here they still pass through the RAM copy as four
+  floats. Left for step 5: the Pi 3's read-back, a texel at a time (`ogles2_vc4_tex_load`).
+- **Step 3 is done** (2026-12-28).
 
 **Step 4, textures on the Pi 4.** `v3dcore/hw/v3d_hw.c` and `v3d_texture.c` of `32282d7` and `c90974b`, with the calls in
 `texture.c` and `v3d/texture_v3d.c`. The files differ little from ogles3's (315 and 170 changed lines, nearly all of them these

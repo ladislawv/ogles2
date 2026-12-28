@@ -18,6 +18,8 @@
 #include "backend.h"
 #include "backend_v3d.h"
 #include "texture_private.h"
+#include "texels.h"
+#include "convert.h"
 #include "v3d_context.h"
 #include "v3d_clbuf.h"
 #include "v3d_hw.h"
@@ -189,130 +191,48 @@ static BOOL unfilterable_type(UBYTE hw)
     return wide_type(hw);
 }
 
-static void put_le32(UBYTE *d, ULONG v)
+
+/* What texels.c is to make of the stored channels */
+static int texel_mode(const struct OGLES2Texture *t)
 {
-    d[0] = (UBYTE)v; d[1] = (UBYTE)(v >> 8); d[2] = (UBYTE)(v >> 16); d[3] = (UBYTE)(v >> 24);
+    return t->swizzle[3] == v3d_SWIZZLE_RED ? TEXELS_ALPHA : t->swizzle[3] == v3d_SWIZZLE_ONE ? TEXELS_ONE : 0;
 }
 
 /* n texels of a FLOAT or DEPTH RAM copy into the stored format, little-endian.
  * Luminance and alpha formats store red or alpha, as pack does. */
 static void pack_wide(const struct OGLES2Texture *t, const UBYTE *src, UBYTE *d, ULONG n)
 {
-    ULONG i;
-    BOOL alpha = t->swizzle[3] == v3d_SWIZZLE_RED; /* an ALPHA format: its one channel is alpha */
-    if (depth_type(t->hw_type)) {
-        const ULONG *s = (const ULONG *)src;
-        for (i = 0; i < n; i++)
-            if (t->hw_type == V3D_TEXTURE_DATA_FORMAT_DEPTH_COMP16) {
-                *d++ = (UBYTE)s[i];
-                *d++ = (UBYTE)(s[i] >> 8);
-            } else {
-                put_le32(d, s[i]);
-                d += 4;
-            }
-        return;
-    }
-    for (i = 0; i < n; i++, src += 16) {
-        const GLfloat *s = (const GLfloat *)src;
-        GLfloat v[4];
-        int c, nc;
-        switch (t->hw_type) {
-        case V3D_TEXTURE_DATA_FORMAT_R32F:
-        case V3D_TEXTURE_DATA_FORMAT_R16F:
-            v[0] = alpha ? s[3] : s[0];
-            nc = 1;
-            break;
-        case V3D_TEXTURE_DATA_FORMAT_RG32F:
-        case V3D_TEXTURE_DATA_FORMAT_RG16F:
-            v[0] = s[0];
-            v[1] = s[3];
-            nc = 2;
-            break;
-        default:
-            v[0] = s[0]; v[1] = s[1]; v[2] = s[2]; v[3] = s[3];
-            nc = 4;
-            break;
-        }
-        for (c = 0; c < nc; c++) {
-            if (t->hw_type == V3D_TEXTURE_DATA_FORMAT_R16F || t->hw_type == V3D_TEXTURE_DATA_FORMAT_RG16F ||
-                t->hw_type == V3D_TEXTURE_DATA_FORMAT_RGBA16F) {
-                UWORD hv = ogles2_float_to_half(v[c]);
-                *d++ = (UBYTE)hv;
-                *d++ = (UBYTE)(hv >> 8);
-            } else {
-                put_le32(d, f2u(v[c]));
-                d += 4;
-            }
-        }
+    const ULONG *s = (const ULONG *)src;
+    int mode = texel_mode(t);
+    switch (t->hw_type) {
+    case V3D_TEXTURE_DATA_FORMAT_DEPTH_COMP16: ogles2_texels_store_depth16(d, s, n); break;
+    case V3D_TEXTURE_DATA_FORMAT_DEPTH24X8:    ogles2_swap_indices32((ULONG *)d, s, n, 0); break;
+    case V3D_TEXTURE_DATA_FORMAT_R16F:         ogles2_texels_store_halves(d, s, 1, mode, n); break;
+    case V3D_TEXTURE_DATA_FORMAT_RG16F:        ogles2_texels_store_halves(d, s, 2, mode, n); break;
+    case V3D_TEXTURE_DATA_FORMAT_RGBA16F:      ogles2_texels_store_halves(d, s, 4, mode, n); break;
+    case V3D_TEXTURE_DATA_FORMAT_R32F:         ogles2_texels_store_floats(d, s, 1, mode, n); break;
+    case V3D_TEXTURE_DATA_FORMAT_RG32F:        ogles2_texels_store_floats(d, s, 2, mode, n); break;
+    default:                                   ogles2_texels_store_floats(d, s, 4, mode, n); break;
     }
 }
 
-/* The inverse of pack_wide for depth (what a framebuffer object's job drew). */
-static void unpack_depth(const struct OGLES2Texture *t, const UBYTE *s, ULONG *d, ULONG n)
+/* The inverses: n stored texels as the RAM copy holds them, RGBA bytes, depth
+ * words, or (what a framebuffer object's job drew into a half-float texture)
+ * RGBA floats. */
+static void unpack(const struct OGLES2Texture *t, const UBYTE *s, ULONG *d, ULONG n)
 {
-    ULONG i;
-    for (i = 0; i < n; i++)
-        if (t->hw_type == V3D_TEXTURE_DATA_FORMAT_DEPTH_COMP16) {
-            d[i] = (ULONG)s[0] | ((ULONG)s[1] << 8);
-            s += 2;
-        } else {
-            d[i] = (ULONG)s[0] | ((ULONG)s[1] << 8) | ((ULONG)s[2] << 16) | ((ULONG)s[3] << 24);
-            s += 4;
-        }
-}
-
-/* The inverse of pack: n texels of the stored format into RGBA8. */
-static void unpack(const struct OGLES2Texture *t, const UBYTE *s, UBYTE *d, ULONG n)
-{
-    ULONG i;
-    UWORD v;
-    for (i = 0; i < n; i++, d += 4) {
-        switch (t->hw_type) {
-        case V3D_TEXTURE_DATA_FORMAT_RGB565:
-            v = (UWORD)(s[0] | (s[1] << 8)); s += 2;
-            d[0] = (UBYTE)(((v >> 11) & 31) * 255 / 31);
-            d[1] = (UBYTE)(((v >> 5) & 63) * 255 / 63);
-            d[2] = (UBYTE)((v & 31) * 255 / 31);
-            d[3] = 255;
-            break;
-        case V3D_TEXTURE_DATA_FORMAT_RGBA4:
-            v = (UWORD)(s[0] | (s[1] << 8)); s += 2;
-            d[0] = (UBYTE)(((v >> 12) & 15) * 17);
-            d[1] = (UBYTE)(((v >> 8) & 15) * 17);
-            d[2] = (UBYTE)(((v >> 4) & 15) * 17);
-            d[3] = (UBYTE)((v & 15) * 17);
-            break;
-        case V3D_TEXTURE_DATA_FORMAT_RGB5A1:
-            v = (UWORD)(s[0] | (s[1] << 8)); s += 2;
-            d[0] = (UBYTE)(((v >> 11) & 31) * 255 / 31);
-            d[1] = (UBYTE)(((v >> 6) & 31) * 255 / 31);
-            d[2] = (UBYTE)(((v >> 1) & 31) * 255 / 31);
-            d[3] = (v & 1) ? 255 : 0;
-            break;
-        case V3D_TEXTURE_DATA_FORMAT_R8:
-            d[0] = d[1] = d[2] = t->swizzle[3] == v3d_SWIZZLE_RED ? 0 : s[0];
-            d[3] = t->swizzle[3] == v3d_SWIZZLE_RED ? s[0] : 255;
-            s++;
-            break;
-        case V3D_TEXTURE_DATA_FORMAT_RG8:
-            d[0] = d[1] = d[2] = s[0]; d[3] = s[1]; s += 2;
-            break;
-        default:
-            d[0] = s[0]; d[1] = s[1]; d[2] = s[2];
-            d[3] = t->swizzle[3] == v3d_SWIZZLE_ONE ? 255 : s[3];
-            s += 4;
-            break;
-        }
+    int mode = texel_mode(t);
+    switch (t->hw_type) {
+    case V3D_TEXTURE_DATA_FORMAT_DEPTH_COMP16: ogles2_texels_load_depth16(d, s, n); break;
+    case V3D_TEXTURE_DATA_FORMAT_DEPTH24X8:    ogles2_swap_indices32(d, (const ULONG *)s, n, 0); break;
+    case V3D_TEXTURE_DATA_FORMAT_RGBA16F:      ogles2_texels_load_halves(d, s, n); break;
+    case V3D_TEXTURE_DATA_FORMAT_RGB565: ogles2_texels_load_bytes(d, s, GL_UNSIGNED_SHORT_5_6_5, mode, n); break;
+    case V3D_TEXTURE_DATA_FORMAT_RGBA4:  ogles2_texels_load_bytes(d, s, GL_UNSIGNED_SHORT_4_4_4_4, mode, n); break;
+    case V3D_TEXTURE_DATA_FORMAT_RGB5A1: ogles2_texels_load_bytes(d, s, GL_UNSIGNED_SHORT_5_5_5_1, mode, n); break;
+    case V3D_TEXTURE_DATA_FORMAT_R8:     ogles2_texels_load_bytes(d, s, GL_LUMINANCE, mode, n); break;
+    case V3D_TEXTURE_DATA_FORMAT_RG8:    ogles2_texels_load_bytes(d, s, GL_LUMINANCE_ALPHA, mode, n); break;
+    default:                             ogles2_texels_load_bytes(d, s, GL_RGBA, mode, n); break;
     }
-}
-
-/* The inverse of pack_wide for RGBA16F (what a framebuffer object's job
- * drew into a half-float texture): n texels into RGBA floats. */
-static void unpack_half(const UBYTE *s, GLfloat *d, ULONG n)
-{
-    ULONG i;
-    for (i = 0; i < n * 4; i++, s += 2)
-        d[i] = half_to_float((UWORD)(s[0] | (s[1] << 8)));
 }
 
 /* A box of face k, level l from the GPU's copy, as the RAM copy holds it:
@@ -332,12 +252,7 @@ BOOL ogles2_v3d_tex_load(struct OGLES2Texture *t, int k, int l, int x, int y, in
         return FALSE;
     v3d_texture_load(ogles2_device(), face_gpu(t, k, &tmp), (v3d_u8)l, packed, row, x, y, w, h);
     for (j = 0; j < h; j++)
-        if (depth_type(t->hw_type))
-            unpack_depth(t, packed + (ULONG)j * row, (ULONG *)(rgba + (ULONG)j * stride), (ULONG)w);
-        else if (t->hw_type == V3D_TEXTURE_DATA_FORMAT_RGBA16F)
-            unpack_half(packed + (ULONG)j * row, (GLfloat *)(rgba + (ULONG)j * stride), (ULONG)w);
-        else
-            unpack(t, packed + (ULONG)j * row, rgba + (ULONG)j * stride, (ULONG)w);
+        unpack(t, packed + (ULONG)j * row, (ULONG *)(rgba + (ULONG)j * stride), (ULONG)w);
     FreeVec(packed);
     return TRUE;
 }

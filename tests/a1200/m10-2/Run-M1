@@ -14,6 +14,8 @@ Echo "Step 1: block copies and clears (nothing to see)"
 bin/memcheck >results/1-memcheck.txt
 Echo "Step 2: vertices and indices (nothing to see)"
 bin/convbench >results/2-convbench.txt
+Echo "Step 3: texels (nothing to see)"
+bin/texelcheck >results/3-texelcheck.txt
 If NOT EXISTS results/notes.txt
   Copy notes-template.txt results/notes.txt
 EndIf

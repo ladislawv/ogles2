@@ -35,6 +35,7 @@
 #include "ogles2_internal.h"
 #include "backend.h"
 #include "texture_private.h"
+#include "texels.h"
 #include "etc1.h"
 
 
@@ -731,81 +732,23 @@ static UBYTE x5(UWORD v) { return (UBYTE)((v << 3) | (v >> 2)); }
 static UBYTE x6(UWORD v) { return (UBYTE)((v << 2) | (v >> 4)); }
 static UBYTE x4(UWORD v) { return (UBYTE)((v << 4) | v); }
 
-
-UWORD ogles2_float_to_half(GLfloat f)
-{
-    ULONG u = f2u(f), s = (u >> 16) & 0x8000, m = u & 0x7fffff;
-    LONG e = (LONG)((u >> 23) & 255) - 127 + 15;
-    if (((u >> 23) & 255) == 255)
-        return (UWORD)(s | 0x7c00 | (m ? 0x200 : 0));
-    if (e >= 31)
-        return (UWORD)(s | 0x7c00); /* too large: infinity */
-    if (e <= 0) {                   /* a subnormal half, or zero */
-        ULONG shift, h;
-        if (e < -10)
-            return (UWORD)s;
-        m |= 0x800000;
-        shift = (ULONG)(14 - e);
-        h = (m >> shift) + ((m >> (shift - 1)) & 1);
-        return (UWORD)(s | h);
-    }
-    return (UWORD)((s | ((ULONG)e << 10) | (m >> 13)) + ((m >> 12) & 1)); /* a carry rounds the exponent up */
-}
-
 /* Floats or half floats of the application's format into RGBA floats (the
  * conventions of the RGBA8 copy: LUMINANCE (L,L,L,1), ALPHA (0,0,0,A)). */
 static void convert_float(UBYTE *dst, ULONG dst_stride, const UBYTE *src, GLenum format, GLenum type,
                           int w, int h, int align)
 {
-    int n = components(format), bpc = type == GL_FLOAT ? 4 : 2, x, y, c;
-    ULONG src_stride = ((ULONG)(w * n * bpc) + align - 1) & ~(ULONG)(align - 1);
-    for (y = 0; y < h; y++, src += src_stride, dst += dst_stride) {
-        const UBYTE *s = src;
-        GLfloat *d = (GLfloat *)dst;
-        for (x = 0; x < w; x++, d += 4) {
-            GLfloat v[4];
-            for (c = 0; c < n; c++, s += bpc) {
-                if (bpc == 4) {
-                    memcpy(&v[c], s, 4); /* the 68k's own byte order, as GL's types are */
-                } else {
-                    UWORD hv;
-                    memcpy(&hv, s, 2);
-                    v[c] = half_to_float(hv);
-                }
-            }
-            switch (format) {
-            case GL_RGBA:            d[0] = v[0]; d[1] = v[1]; d[2] = v[2]; d[3] = v[3]; break;
-            case GL_RGB:             d[0] = v[0]; d[1] = v[1]; d[2] = v[2]; d[3] = 1.0f; break;
-            case GL_LUMINANCE_ALPHA: d[0] = d[1] = d[2] = v[0]; d[3] = v[1]; break;
-            case GL_LUMINANCE:       d[0] = d[1] = d[2] = v[0]; d[3] = 1.0f; break;
-            default: /* GL_ALPHA */  d[0] = d[1] = d[2] = 0.0f; d[3] = v[0]; break;
-            }
-        }
-    }
+    ULONG src_stride = ((ULONG)(w * components(format) * (type == GL_FLOAT ? 4 : 2)) + align - 1) & ~(ULONG)(align - 1);
+    for (; h; h--, src += src_stride, dst += dst_stride)
+        ogles2_texels_float((ULONG *)dst, src, format, type, (ULONG)w);
 }
 
 /* Depth values into the stored depth word (CLASS_DEPTH16/24). */
 static void convert_depth(UBYTE *dst, ULONG dst_stride, const UBYTE *src, GLenum type, int w, int h,
                           int align)
 {
-    int bpp = type == GL_UNSIGNED_SHORT ? 2 : 4, x, y;
-    ULONG src_stride = ((ULONG)(w * bpp) + align - 1) & ~(ULONG)(align - 1);
-    for (y = 0; y < h; y++, src += src_stride, dst += dst_stride) {
-        const UBYTE *s = src;
-        ULONG *d = (ULONG *)dst;
-        for (x = 0; x < w; x++, s += bpp) {
-            if (bpp == 2) {
-                UWORD v;
-                memcpy(&v, s, 2);
-                d[x] = v;
-            } else {
-                ULONG v;
-                memcpy(&v, s, 4);
-                /* 24 bits kept; UNSIGNED_INT_24_8's low byte is the stencil */
-                d[x] = type == GL_UNSIGNED_INT ? v & 0xffffff00UL : v;
-            }
-        }
-    }
+    ULONG src_stride = ((ULONG)(w * (type == GL_UNSIGNED_SHORT ? 2 : 4)) + align - 1) & ~(ULONG)(align - 1);
+    for (; h; h--, src += src_stride, dst += dst_stride)
+        ogles2_texels_depth((ULONG *)dst, src, type, (ULONG)w);
 }
 
 /* The 16-bit packed types into an RGBA8 texel (R in the top byte: the copy's
@@ -1286,16 +1229,11 @@ void ogles2_texture_rendered(struct OGLES2Texture *t, int k, int l)
 /* A half-float level read as RGBA bytes (glReadPixels' RGBA/UNSIGNED_BYTE):
  * each value clamped to [0,1] and rounded, as GLES 2.0 4.3.1 converts a
  * colour for an unsigned normalized type. */
-static UBYTE float_byte(GLfloat v)
-{
-    return v <= 0.0f ? 0 : v >= 1.0f ? 255 : (UBYTE)(v * 255.0f + 0.5f);
-}
-
 static BOOL read_half(struct OGLES2Texture *t, int k, int l, int x, int y, int w, int h, UBYTE *rgba,
                       ULONG stride)
 {
     const struct OGLES2Face *f = &t->f[k];
-    ULONG row = (ULONG)w * 16, i;
+    ULONG row = (ULONG)w * 16;
     GLfloat *box = AllocVec(row * h + 4, MEMF_ANY);
     int j;
     if (!box)
@@ -1308,15 +1246,9 @@ static BOOL read_half(struct OGLES2Texture *t, int k, int l, int x, int y, int w
         for (j = 0; j < h; j++)
             memcpy((UBYTE *)box + (ULONG)j * row, f->shadow[l] + ((ULONG)(y + j) * f->w[l] + x) * 16, row);
     }
-    for (j = 0; j < h; j++) {
-        const GLfloat *s = (const GLfloat *)((UBYTE *)box + (ULONG)j * row);
-        UBYTE *d = rgba + (ULONG)j * stride;
-        for (i = 0; i < (ULONG)w * 4; i++)
-            d[i] = float_byte(s[i]);
-        if (f->format[l] == GL_RGB) /* the stored alpha is the shader's: an RGB image reads 1 */
-            for (i = 3; i < (ULONG)w * 4; i += 4)
-                d[i] = 255;
-    }
+    for (j = 0; j < h; j++) /* the stored alpha is the shader's: an RGB image reads 1 */
+        ogles2_texels_float_bytes((ULONG *)(rgba + (ULONG)j * stride), (const ULONG *)((UBYTE *)box + (ULONG)j * row),
+                                  f->format[l] == GL_RGB ? TEXELS_ONE : 0, (ULONG)w);
     FreeVec(box);
     return TRUE;
 }

@@ -54,6 +54,8 @@
 #include "../ogles2_internal.h"
 #include "../backend.h"
 #include "../texture_private.h"
+#include "../texels.h"
+#include "../convert.h"
 #include "vc4core.h"
 #include "vc4_os.h"
 #include "v3d_types.h"
@@ -83,29 +85,23 @@ struct vc4_tex
 static BOOL told_format, told_neg;
 static ULONG told_levels; /* textures whose levels were logged (tex_alloc) */
 
-static void le16(UBYTE *d, ULONG v)
-{
-    d[0] = (UBYTE)v;
-    d[1] = (UBYTE)(v >> 8);
-}
-
 /* n RAM-copy texels (RGBA8, RGBA floats or depth words) into the stored
  * format, as the GPU reads it. */
 static void pack(const struct vc4_tex_format *f, int cls, const UBYTE *s, UBYTE *d, ULONG n)
 {
     ULONG i;
-    if (cls == CLASS_FLOAT) { /* the channel's plane: store_box packs each; negatives: pack_neg's */
-        const GLfloat *v = (const GLfloat *)s;
-        for (i = 0; i < n; i++, d += 2)
-            le16(d, v[i * 4] < 0.0f ? 0 : ogles2_float_to_half(v[i * 4]));
+    if (cls == CLASS_FLOAT) { /* the channel's plane: store_box packs each; the negative ones: there */
+        ogles2_texels_store_plane(d, (const ULONG *)s, FALSE, n);
         return;
     }
-    if (cls == CLASS_DEPTH24 || cls == CLASS_DEPTH16) {
+    if (cls == CLASS_DEPTH24) {
+        ogles2_swap_indices32((ULONG *)d, (const ULONG *)s, n, 0);
+        return;
+    }
+    if (cls == CLASS_DEPTH16) { /* 16 bits to 24, the top bits repeated */
         const ULONG *w = (const ULONG *)s;
         for (i = 0; i < n; i++, d += 4) {
-            ULONG v = w[i];
-            if (cls == CLASS_DEPTH16) /* 16 bits to 24, the top bits repeated */
-                v = ((v & 0xffff) << 8 | (v & 0xffff) >> 8) << 8;
+            ULONG v = ((w[i] & 0xffff) << 8 | (w[i] & 0xffff) >> 8) << 8;
             d[0] = (UBYTE)v;
             d[1] = (UBYTE)(v >> 8);
             d[2] = (UBYTE)(v >> 16);
@@ -137,15 +133,6 @@ static void pack(const struct vc4_tex_format *f, int cls, const UBYTE *s, UBYTE 
         memcpy(d, s, n * 4);
         break;
     }
-}
-
-/* n RGBA floats' channel into its negative plane: max(-v, 0). */
-static void pack_neg(const UBYTE *s, UBYTE *d, ULONG n)
-{
-    const GLfloat *v = (const GLfloat *)s;
-    ULONG i;
-    for (i = 0; i < n; i++, d += 2)
-        le16(d, v[i * 4] < 0.0f ? ogles2_float_to_half(-v[i * 4]) : 0);
 }
 
 /* One stored texel at p back into the RAM copy's form: RGBA8 (8 bits from
@@ -401,17 +388,9 @@ static void store_box(struct vc4_tex *g, int cls, int k, int l, const UBYTE *src
     if (!(packed = AllocVec(row * (ULONG)h + 4, MEMF_ANY)))
         return;
     if (cls == CLASS_FLOAT && !g->neg.size) {
-        ULONG n = (ULONG)w * 4, i;
-        BOOL found = FALSE;
-        for (j = 0; j < h && !found; j++) {
-            const GLfloat *v = (const GLfloat *)(src + (ULONG)j * stride);
-            for (i = 0; i < n; i++)
-                if (v[i] < 0.0f) {
-                    found = TRUE;
-                    break;
-                }
-        }
-        if (found)
+        for (j = 0; j < h && !ogles2_texels_below((const ULONG *)(src + (ULONG)j * stride), (ULONG)w * 4); j++)
+            ;
+        if (j < h)
             neg_planes(g);
     }
     for (plane = 0; plane < (g->plane_stride ? 4UL : 1UL); plane++) {
@@ -422,7 +401,8 @@ static void store_box(struct vc4_tex *g, int cls, int k, int l, const UBYTE *src
         write_box(g, face_base(g, k) + plane * g->plane_stride, l, packed, row, x, y, w, h);
         if (cls == CLASS_FLOAT && g->neg.size) {
             for (j = 0; j < h; j++)
-                pack_neg(s0 + (ULONG)j * stride, packed + (ULONG)j * row, (ULONG)w);
+                ogles2_texels_store_plane(packed + (ULONG)j * row, (const ULONG *)(s0 + (ULONG)j * stride), TRUE,
+                                          (ULONG)w);
             write_box(g, neg_base(g, k) + plane * g->plane_stride, l, packed, row, x, y, w, h);
         }
     }
