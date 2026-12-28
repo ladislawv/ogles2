@@ -107,6 +107,10 @@ struct vc4_ctx
     /* depth and stencil kept across a mid-frame flush (job_keep_zs) */
     struct vc4_mem zs;
     UWORD zs_w, zs_h;
+    /* 4x MSAA: the colour's samples, kept likewise (job_keep_ms) */
+    struct vc4_mem ms;
+    UWORD ms_w, ms_h;
+    BOOL ms_filled;            /* a job stored them since the memory was made */
     /* A display bitmap the stores cannot take (not on 16 bytes, or outside
      * the GPU's memory: an application's AllocBitMap, the window mode's
      * render bitmap, P5 run 1): the frame is stored into this buffer of the
@@ -142,6 +146,7 @@ ULONG ogles2_vc4_bus(ULONG cpu); /* a CPU address in memory the GPU reaches, as 
 void ogles2_vc4_job_begin(struct OGLES2Context *ctx, const struct OGLES2Target *tg, BOOL bad);
 BOOL ogles2_vc4_job_has_draws(struct OGLES2Context *ctx);
 BOOL ogles2_vc4_job_keep_zs(struct OGLES2Context *ctx);
+BOOL ogles2_vc4_job_keep_ms(struct OGLES2Context *ctx);
 const char *ogles2_vc4_job_check(struct OGLES2Context *ctx);
 BOOL ogles2_vc4_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *tg, UBYTE keep);
 int ogles2_vc4_job_bin(struct OGLES2Context *ctx, const struct OGLES2Target *tg);

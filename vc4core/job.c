@@ -121,7 +121,7 @@ static void build_rcl(struct vc4_job *job)
     const struct vc4_target *t = &job->target;
     struct vc4_cl *cl = &job->rcl;
     uint32_t load_bus = t->color_load_bus ? t->color_load_bus : t->color.bus;
-    int load_c = (t->load & VC4_COLOR) && !(t->clear & VC4_COLOR) && load_bus;
+    int load_c = (t->load & VC4_COLOR) && !(t->clear & VC4_COLOR) && (load_bus || t->color_full_load);
     int load_zs = (t->load & VC4_ZS) && !(t->clear & VC4_ZS) && t->zs.bus;
     int store_c = (t->store & VC4_COLOR) && t->color.bus;
     int store_zs = (t->store & VC4_ZS) && t->zs.bus;
@@ -152,7 +152,12 @@ static void build_rcl(struct vc4_job *job)
     for (y = 0; y < job->tiles_y; y++)
         for (x = 0; x < job->tiles_x; x++) {
             int first = !x && !y, last = x == job->tiles_x - 1 && y == job->tiles_y - 1;
-            if (load_c)
+            uint32_t full = VC4_TILE_FULL_RES * (uint32_t)(y * job->tiles_x + x); /* the tile's place in the
+                                                                                    * full-resolution images */
+            if (load_c && t->color_full_load)
+                VC4_EMIT(cl, RE_LOAD_FULL_RESOLUTION_TILE_BUFFER, .address = t->color_full_load + full,
+                         .disable_z_stencil_buffer_read = 1);
+            else if (load_c)
                 VC4_EMIT(cl, LOAD_TILE_BUFFER_GENERAL,
                          .memory_base_address_of_frame_tile_dump_buffer = load_bus,
                          .buffer_to_store = VC4_BUFFER_TO_STORE_COLOR,
@@ -165,7 +170,7 @@ static void build_rcl(struct vc4_job *job)
                 }
                 if (t->zs_full) /* no tile coordinates of its own: the tile's address (Linux's vc4_render_cl.c) */
                     VC4_EMIT(cl, RE_LOAD_FULL_RESOLUTION_TILE_BUFFER,
-                             .address = t->zs.bus + VC4_TILE_FULL_RES * (uint32_t)(y * job->tiles_x + x),
+                             .address = t->zs.bus + full,
                              .disable_color_buffer_read = 1);
                 else
                     VC4_EMIT(cl, LOAD_TILE_BUFFER_GENERAL,
@@ -177,10 +182,19 @@ static void build_rcl(struct vc4_job *job)
             if (first)
                 VC4_EMIT0(cl, WAIT_ON_SEMAPHORE);
             VC4_EMIT(cl, BRANCH_TO_SUB_LIST, .address = job->pools->talloc + (uint32_t)(y * job->tiles_x + x) * 32);
+            if (t->color_full_store) { /* first, as Linux: the resolved store ends the tile */
+                VC4_EMIT(cl, STORE_FULL_RESOLUTION_TILE_BUFFER,
+                         .address = t->color_full_store + full,
+                         .disable_z_stencil_buffer_write = 1,
+                         .disable_clear_on_write = (uint32_t)(store_c || store_zs),
+                         .last_tile = (uint32_t)(last && !store_c && !store_zs));
+                if (store_c || store_zs)
+                    coords(cl, x, y);
+            }
             if (store_zs) {
                 if (t->zs_full)
                     VC4_EMIT(cl, STORE_FULL_RESOLUTION_TILE_BUFFER,
-                             .address = t->zs.bus + VC4_TILE_FULL_RES * (uint32_t)(y * job->tiles_x + x),
+                             .address = t->zs.bus + full,
                              .disable_color_buffer_write = 1,
                              .disable_clear_on_write = (uint32_t)store_c,
                              .last_tile = (uint32_t)(last && !store_c));
@@ -199,7 +213,7 @@ static void build_rcl(struct vc4_job *job)
                     VC4_EMIT0(cl, STORE_MULTI_SAMPLE_RESOLVED_TILE_COLOR_BUFFER_AND_EOF);
                 else
                     VC4_EMIT0(cl, STORE_MULTI_SAMPLE_RESOLVED_TILE_COLOR_BUFFER);
-            } else if (!store_zs) { /* nothing to store: the frame still ends */
+            } else if (!store_zs && !t->color_full_store) { /* nothing to store: the frame still ends */
                 VC4_EMIT(cl, STORE_TILE_BUFFER_GENERAL, .buffer_to_store = VC4_BUFFER_TO_STORE_NONE,
                          .last_tile_of_frame = (uint32_t)last);
             }

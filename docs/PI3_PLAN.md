@@ -2557,7 +2557,7 @@ were written on, read that section's "Another machine" first.
    - **Owed on the Pi 3 card still:** the upload package, `p5-1`, Quake III with `r_swapInterval 1` and
      destroyed against preserved.
 
-## 11. Plan: ogles3 1.1's work in this library (2026-12-28; steps 1 to 4 done, step 5 in work)
+## 11. Plan: ogles3 1.1's work in this library (2026-12-28; steps 1 to 4 done, step 5 written)
 
 ogles3 grew from this library's Pi 4 code. Its release 1.1 (December 2026) has fixes and speed work, made since November, in code
 that is still the same here. This section says what comes over, in which order, and how each part is checked. Only code was
@@ -2856,6 +2856,12 @@ Written, each checked as far as the Pi 4 card and the PC can (their runs on the 
   program without a GPU: 60,000 checks against the old code, 15,690 of them reused streams; two mistakes put in on purpose fail it. The three
   streams of a draw take 1,120 ns instead of 1,710, 470 when no vertex uniform changed (the Pi 4's CPU). The synchronous build writes
   every stream both ways and logs `FAIL: a ... uniform stream` where they differ. Probe N: word by word at every draw.
+- **4x MSAA in parts, item 1 (2026-12-28).** `struct vc4_target` has a full-resolution colour image to load from and one to store to
+  (`color_full_load`, `color_full_store`), `ogles2_vc4_job_keep_ms` makes the memory at the first frame that is split. The order of the packets is
+  Linux's (`vc4_render_cl.c`): the samples stored first, with the tile buffer kept, then depth and stencil, the resolved colour last. The front
+  end's rules (`job.c`: when the samples are loaded, when the bitmap wins) are the Pi 4's, which m6-10 checks there. `tests/pi3/rcl` reads
+  the render lists of 60 targets back on the PC (every load, store, tile place, the last tile's end), 0 wrong. **Nothing has drawn with it yet.**
+  Probe X keeps the samples out, as on the Pi 4.
 
 **Step 6, ETC1 and the prepare tags (both chips).**
 - **ETC1 kept as it is given**, 8 bytes for 4x4 texels, instead of decoded into RGBA8. Pi 4: as the hardware's ETC2 RGB8, of which ETC1

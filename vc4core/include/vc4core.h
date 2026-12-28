@@ -212,6 +212,9 @@ struct vc4_target
     uint8_t zs_full;       /* with msaa: zs.bus holds every tile's depth and stencil samples, all
                             * four a pixel, VC4_TILE_FULL_RES bytes a tile in tile order (the
                             * full-resolution store and load: a general store keeps one) */
+    uint32_t color_full_load;  /* with msaa and the colour loaded: all four samples a pixel from here (as
+                                * zs_full's), not the resolved colour; 0: not so */
+    uint32_t color_full_store; /* with msaa: all four stored here too, besides what store says */
     uint8_t load;          /* VC4_COLOR | VC4_ZS: loaded at each tile's start */
     uint8_t store;         /* and stored at its end */
     uint8_t clear;         /* cleared (the clear values below), instead of loaded */

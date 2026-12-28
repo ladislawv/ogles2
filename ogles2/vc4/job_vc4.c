@@ -22,7 +22,8 @@
  * Depth and stencil: the tile buffer's (Z24S8), cleared at a job's start;
  * kept across a mid-frame flush in a T-format image of the context's (4x
  * MSAA: every sample of every tile, by the full-resolution store and load: a
- * general store keeps one sample a pixel). A framebuffer object's depth and stencil images
+ * general store keeps one sample a pixel; and the colour's samples the same way,
+ * in an image of their own beside the resolved picture). A framebuffer object's depth and stencil images
  * are one Z24S8 image on VC4 (fbo_vc4.c): its depth's, else its stencil's.
  *
  * EXT_draw_buffers (PI3_PLAN §2.1): VC4 has one colour buffer, so a
@@ -265,6 +266,35 @@ BOOL ogles2_vc4_job_keep_zs(struct OGLES2Context *ctx)
     return TRUE;
 }
 
+/* The colour's four samples a pixel kept past this job (job.c, "the samples of
+ * a 4x MSAA default framebuffer"): VC4_TILE_FULL_RES a tile, 4.7 MB at 640x480,
+ * made at the first frame rendered in parts; before the locks. Not cleared: a
+ * job stores every tile before one loads any. */
+BOOL ogles2_vc4_job_keep_ms(struct OGLES2Context *ctx)
+{
+    static BOOL told;
+    struct vc4_ctx *c = VC4_CTX(ctx);
+    ULONG size = (ULONG)((c->frame_w + 31) / 32) * (ULONG)((ctx->height + 31) / 32) * VC4_TILE_FULL_RES;
+    if (c->ms.size && c->ms_w == c->frame_w && c->ms_h == ctx->height)
+        return TRUE;
+    if (c->ms.size)
+        vc4_mem_free(&c->ms);
+    c->ms_filled = FALSE;
+    if (vc4_mem_alloc_dirty(&c->ms, size) < 0) {
+        c->ms.size = 0;
+        if (!told) {
+            told = TRUE;
+            ogles2_log("job: no memory to keep the 4x MSAA samples across a mid-frame flush: the edges drawn before it "
+                       "stay averaged (logged once)");
+        }
+        return FALSE;
+    }
+    ogles2_log("job: 4x MSAA: the samples kept across a mid-frame flush, %lu bytes", size);
+    c->ms_w = c->frame_w;
+    c->ms_h = (UWORD)ctx->height;
+    return TRUE;
+}
+
 const char *ogles2_vc4_job_check(struct OGLES2Context *ctx)
 {
     struct vc4_ctx *c = VC4_CTX(ctx);
@@ -340,6 +370,10 @@ BOOL ogles2_vc4_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *
          * sample of it with 4x MSAA) nor, for the shadow below, the CPU's
          * copy of the bitmap into it. */
         BOOL load_color = !ctx->job_clear_color && !(ctx->job_noload & OGLES2_DISCARD_COLOR);
+        /* The samples the frame's last job kept, in place of the picture (keep
+         * has both only with 4x MSAA). ms_w is the row they were stored with. */
+        BOOL load_ms = load_color && (keep & OGLES2_LOAD_MS) && c->ms.size && c->ms_filled && c->ms_w == bprow / 4 &&
+                       c->ms_h == ctx->height;
         if (bprow & 15) {
             c->why_bad = "the display's rows are not a multiple of 16 bytes (VC4 stores rows of 4 pixels)";
             return FALSE;
@@ -372,7 +406,7 @@ BOOL ogles2_vc4_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *
                     return FALSE;
                 }
             }
-            if (load_color)
+            if (load_color && !load_ms)
                 CopyMem((APTR)ctx->display.base, c->shadow.cpu, len);
             t->color.bus = c->shadow.bus;
             c->copy_to[c->build] = ctx->display.base;
@@ -385,6 +419,12 @@ BOOL ogles2_vc4_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *
             t->clear |= VC4_COLOR;
         else if (load_color)
             t->load |= VC4_COLOR;
+        t->color_full_load = load_ms ? c->ms.bus : 0;
+        t->color_full_store = 0;
+        if ((keep & OGLES2_KEEP_MS) && c->ms.size && c->ms_w == fw) {
+            t->color_full_store = c->ms.bus;
+            c->ms_filled = TRUE;
+        }
         has_zs = (ctx->depth_bits || ctx->stencil_bits) && c->zs.size && c->zs_w == fw;
         t->zs.bus = 0;
         if (has_zs && (store_zs || (ctx->zs_saved && !ctx->job_clear_zs))) {
@@ -412,7 +452,9 @@ BOOL ogles2_vc4_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *
      * clear line) every job's, logged at job_end (the bitmap is locked now) */
     if (ctx->frames < 2 || (ctx->probe & OGLES2_PROBE_LOG_CLEAR)) {
         c->told_target = 1;
-        c->t_clear = t->clear, c->t_load = t->load, c->t_store = t->store;
+        c->t_clear = t->clear; /* 4: the colour's samples */
+        c->t_load = t->load | (t->color_full_load ? 4 : 0);
+        c->t_store = t->store | (t->color_full_store ? 4 : 0);
         c->t_clear_z = t->clear_z, c->t_clear_s = t->clear_s;
         c->t_noload = !tg && !ctx->job_clear_color && (ctx->job_noload & OGLES2_DISCARD_COLOR);
     }
@@ -555,4 +597,6 @@ void ogles2_vc4_job_free(struct OGLES2Context *ctx)
     struct vc4_ctx *c = VC4_CTX(ctx);
     if (c && c->zs.size)
         vc4_mem_free(&c->zs);
+    if (c && c->ms.size)
+        vc4_mem_free(&c->ms);
 }

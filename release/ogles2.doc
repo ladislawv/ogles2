@@ -400,7 +400,7 @@ ogles2.library/aglCreateContext2               ogles2.library/aglCreateContext2
                the default framebuffer; without the tag, ENV:OGLES2/MSAA.
                A frame rendered in parts (glReadPixels(), glFlush(),
                glFinish(), or a framebuffer object drawn before its end)
-               keeps its samples in GPU memory in between (Pi 4): width x
+               keeps its samples in GPU memory in between: width x
                height x 16 bytes, from the first such frame on. A program
                that draws into its own bitmap (OGLES2_CCT_BITMAP) does so
                between frames, after aglSwapBuffers(), not between such
