@@ -2557,7 +2557,7 @@ were written on, read that section's "Another machine" first.
    - **Owed on the Pi 3 card still:** the upload package, `p5-1`, Quake III with `r_swapInterval 1` and
      destroyed against preserved.
 
-## 11. Plan: ogles3 1.1's work in this library (2026-12-28; step 1 done, step 2 in work)
+## 11. Plan: ogles3 1.1's work in this library (2026-12-28; steps 1 and 2 done, step 3 in work)
 
 ogles3 grew from this library's Pi 4 code. Its release 1.1 (December 2026) has fixes and speed work, made since November, in code
 that is still the same here. This section says what comes over, in which order, and how each part is checked. Only code was
@@ -2718,6 +2718,14 @@ Done, each with its figures on the Pi 4 card (`drawbench`, ns a draw or call, be
 - **Float uniforms, done (2026-12-28).** `glUniformMatrix4fv` 655 -> 489 ns, `glUniform4f` 327 -> 301, `glUniform4fv` of 96 vectors 10,993 ->
   7,655, `draw_skin_96vec4` (a draw after such a call) 17,219 -> 14,055 (`ogles2-perf-1-20261228-151941` and `-152056`). Integers and
   booleans take the old way. m4-1, m10-1, m6-6, m6-8 and m7-5 pass, m2-5's pictures are identical.
+- **Static buffers changed between draws, done (2026-12-28).** One changed for the second time in a job that reads it acts as a dynamic
+  buffer until eight jobs pass without a change (`busy_change`, `buffer.c`); `glGetBufferParameteriv` answers the usage given. The kept copy of
+  16-bit indices is patched where `glBufferSubData` changed it, no longer dropped. `draw_static_sub128` 164.6 -> 6.7 us a draw,
+  `ring64K_static` 116.2 -> 5.8, `scene_index_updates` 135.0 -> 9.6; a map and unmap costs 0.1 us more. m10-1, m2-4, m4-1, m5-1, m6-6,
+  m6-8, m7-4 and m7-5 pass, m2-5's pictures are identical.
+- **The whole step** against the library before it (`ogles2-perf-1-20261228-153321`, all four programs): draws from buffers 18 to 28 % less,
+  into a framebuffer object 35 to 42 %, `scene_draw` 9.59 -> 6.17 us; `frame_mix` 780 -> 786 frames a second (its draws are from the program's
+  own arrays, whose vertices are converted at each draw: step 3). Nothing is slower beyond the rounds' spread but map and unmap.
 
 The tag for contexts shared within one task (`OGLES3_CCT_PISTORM_SHARE_ONE_TASK`, about 0.5 us a call) is left out until a program
 needs it.

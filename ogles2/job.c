@@ -123,6 +123,8 @@ void ogles2_job_begin(struct OGLES2Context *ctx)
         ++OGLES2LibBase->serial; /* 0: never used */
     ctx->job_serial = OGLES2LibBase->serial;
     ReleaseSemaphore(&OGLES2LibBase->lock);
+    if (ctx->share && ctx->share->nacting)
+        ogles2_buffers_quiet(ctx);
     ctx->job_clear_color = FALSE;
     ctx->job_clear_zs = FALSE;
 }

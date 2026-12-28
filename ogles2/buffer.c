@@ -67,6 +67,14 @@ struct OGLES2Buffer
     BOOL mapped;             /* OES_mapbuffer: glMapBufferOES handed out the shadow */
     BOOL bound_once;         /* a buffer object exists once bound (GLES 2.0 2.9) */
     struct gpu_copy copy[OGLES2_BUFFER_COPIES];
+    /* The usage glBufferData gave (GL_BUFFER_USAGE); `usage` is how draws
+     * treat it: a static buffer changed again and again while the open job
+     * reads it acts as a dynamic one for a while (busy_change), `acting`
+     * then, act_job the job of its last change; the job whose use cost it
+     * its copies at a change, and how often. */
+    GLenum usage_given;
+    BOOL acting;
+    ULONG act_job, busy_job, busy_times;
 };
 
 struct OGLES2BufState
@@ -150,8 +158,56 @@ static void drop_copies(struct OGLES2Context *ctx, struct OGLES2Buffer *b)
         drop_copy(ctx, &b->copy[k]);
 }
 
+/* b no longer acts as a dynamic buffer (busy_change). */
+static void act_end(struct OGLES2Share *sh, struct OGLES2Buffer *b)
+{
+    UBYTE i;
+    b->acting = FALSE;
+    b->usage = b->usage_given;
+    b->busy_times = 0;
+    for (i = 0; sh && i < sh->nacting; i++)
+        if (sh->acting[i] == b) {
+            sh->acting[i] = sh->acting[--sh->nacting];
+            break;
+        }
+}
+
+/* A change cost b copies that job `busy` still reads. The second time in one
+ * job: each such change costs the next draw the conversion of the whole
+ * buffer (128 bytes of 96 KB before each draw: 158 us a draw, a dynamic
+ * buffer 8; tests/perf/apibench, 2026-12-28). From now on draws take the
+ * vertices and indices they read from its data, as from a dynamic one's. */
+static void busy_change(struct OGLES2Context *ctx, struct OGLES2Buffer *b, ULONG busy)
+{
+    struct OGLES2Share *sh = ctx->share;
+    b->busy_times = b->busy_job == busy ? b->busy_times + 1 : 1;
+    b->busy_job = busy;
+    if (b->busy_times < 2 || !sh || sh->nacting >= sizeof(sh->acting) / sizeof(sh->acting[0]))
+        return;
+    sh->acting[sh->nacting++] = b;
+    drop_copies(ctx, b);
+    b->usage = GL_DYNAMIC_DRAW;
+    b->acting = TRUE;
+    b->act_job = ctx->job_serial;
+}
+
+/* A job has begun (job.c): the buffers not changed for the last few are
+ * static ones again, their copies kept. */
+void ogles2_buffers_quiet(struct OGLES2Context *ctx)
+{
+    struct OGLES2Share *sh = ctx->share;
+    UBYTE i = 0;
+    while (sh && i < sh->nacting)
+        if (ctx->job_serial - sh->acting[i]->act_job > 8)
+            act_end(sh, sh->acting[i]); /* the last one takes its place */
+        else
+            i++;
+}
+
 static void free_buffer(struct OGLES2Context *ctx, struct OGLES2Buffer *b)
 {
+    if (b->acting)
+        act_end(ctx->share, b);
     drop_copies(ctx, b);
     free_blocks(b);
     if (b->data)
@@ -218,7 +274,7 @@ static struct OGLES2Buffer *create(struct OGLES2BufState *bs, GLuint name)
     Forbid(); /* other tasks' groups make buffers too */
     b->uid = ++uids;
     Permit();
-    b->usage = GL_STATIC_DRAW;
+    b->usage = b->usage_given = GL_STATIC_DRAW;
     bs->sh->buf[slot] = b;
     return b;
 }
@@ -366,6 +422,9 @@ static void buffer_data(struct OGLES2Context *ctx, GLenum target, GLsizeiptr siz
         ogles2_error(ctx, GL_INVALID_OPERATION);
         return;
     }
+    if (b->acting)
+        act_end(ctx->share, b);
+    b->usage_given = usage;
     /* The same size again (a program orphaning a buffer it streams through,
      * ioquake3's renderergl2 at every draw): the shadow is kept. Only the CPU
      * reads it (the GPU reads copies, and draws copy what they read), so
@@ -408,22 +467,41 @@ void ogles2_glBufferData(struct OGLES2Context *ctx, GLenum target, GLsizeiptr si
 
 /* Bytes [off, off+len) of the shadow changed (plan 7.5): each copy the open
  * job does not read re-converts the elements those bytes touch, in place;
- * a copy the open job reads is retired with it and rebuilt at its next use.
- * The data serial has been bumped already. */
+ * a copy the open job reads is retired with it and rebuilt at its next use
+ * (busy_change: not again and again). The data serial has been bumped already. */
+static void swap16(UBYTE *dst, const UBYTE *src, ULONG n);
 static void patch_copies(struct OGLES2Context *ctx, struct OGLES2Buffer *b, ULONG off, ULONG len)
 {
+    ULONG busy = 0;
     int k;
+    if (b->acting) {
+        b->act_job = ctx->job_serial;
+        return;
+    }
     for (k = 0; k < OGLES2_BUFFER_COPIES; k++) {
         struct gpu_copy *c = &b->copy[k];
         ULONG stride, i0, i1, n;
         if (!c->mem.hostptr)
             continue;
-        if (c->serial != b->serial - 1 || !c->convert ||
-            (c->used_job && ogles2_job_uses(ctx, c->used_job))) {
+        if (c->serial != b->serial - 1) {
+            drop_copy(ctx, c);
+            continue;
+        }
+        if (c->used_job && ogles2_job_uses(ctx, c->used_job)) {
+            busy = c->used_job;
             drop_copy(ctx, c);
             continue;
         }
         c->serial = b->serial;
+        if (c->type == GL_ELEMENT_ARRAY_BUFFER) { /* ogles2_buffer_index_copy's */
+            i0 = off >> 1;
+            i1 = (off + len + 1) >> 1;
+            if (i1 > c->vertices)
+                i1 = c->vertices;
+            if (i0 < i1)
+                swap16((UBYTE *)c->mem.hostptr + 2 * i0, b->data + 2 * i0, i1 - i0);
+            continue;
+        }
         stride = c->stride ? (ULONG)c->stride : c->elem_bytes;
         /* Element i spans [c->offset + i*stride, + elem_bytes). */
         if (off + len <= c->offset)
@@ -440,6 +518,8 @@ static void patch_copies(struct OGLES2Context *ctx, struct OGLES2Buffer *b, ULON
         c->convert((UBYTE *)c->mem.hostptr + i0 * c->dst_stride, c->dst_stride,
                    b->data + c->offset + i0 * stride, stride, n, c->size, c->type);
     }
+    if (busy)
+        busy_change(ctx, b, busy);
 }
 
 static void buffer_sub_data(struct OGLES2Context *ctx, GLenum target, GLintptr offset, GLsizeiptr size,
@@ -497,7 +577,7 @@ void ogles2_glGetBufferParameteriv(struct OGLES2Context *ctx, GLenum target, GLe
     if (pname == GL_BUFFER_SIZE)
         *params = (GLint)b->size;
     else if (pname == GL_BUFFER_USAGE)
-        *params = (GLint)b->usage;
+        *params = (GLint)b->usage_given;
     else if (pname == GL_BUFFER_ACCESS_OES)
         *params = GL_WRITE_ONLY_OES;
     else if (pname == GL_BUFFER_MAPPED_OES)
@@ -549,7 +629,18 @@ GLboolean ogles2_glUnmapBufferOES(struct OGLES2Context *ctx, GLenum target)
     }
     b->mapped = FALSE;
     /* Anything may have changed: every copy starts afresh. */
-    drop_copies(ctx, b);
+    if (b->acting) {
+        b->act_job = ctx->job_serial;
+    } else {
+        ULONG busy = 0;
+        int k;
+        for (k = 0; k < OGLES2_BUFFER_COPIES; k++)
+            if (b->copy[k].mem.hostptr && b->copy[k].used_job && ogles2_job_uses(ctx, b->copy[k].used_job))
+                busy = b->copy[k].used_job;
+        drop_copies(ctx, b);
+        if (busy)
+            busy_change(ctx, b, busy);
+    }
     changed_all(b);
     return GL_TRUE;
 }
@@ -628,8 +719,7 @@ struct OGLES2Buffer *ogles2_buffer_element(struct OGLES2Context *ctx)
     return bs ? bs->element : 0;
 }
 
-/* Byte-swaps 16-bit indices: a GPU copy's convert (it is never patched,
- * see below, so the signature is all it shares with the attributes'). */
+/* Byte-swaps 16-bit indices. */
 static void swap16(UBYTE *dst, const UBYTE *src, ULONG n)
 {
     ULONG j;
@@ -644,9 +734,8 @@ static void swap16(UBYTE *dst, const UBYTE *src, ULONG n)
  * GL_ELEMENT_ARRAY_BUFFER, which no attribute has), so that VC4 can point an
  * indexed draw at it instead of converting the indices at every draw
  * (draw_vc4.c; 2 ms a frame of 80,000 indices on a Pi 3). It has no convert
- * function: glBufferSubData retires it (patch_copies) and the next draw
- * makes it again. Returns its GPU address, 0 without one (another usage, an
- * odd size, no memory). */
+ * function: glBufferSubData swaps what it changes (patch_copies). Returns
+ * its GPU address, 0 without one (another usage, an odd size, no memory). */
 ULONG ogles2_buffer_index_copy(struct OGLES2Context *ctx, struct OGLES2Buffer *b)
 {
     struct gpu_copy *c, *victim = 0;

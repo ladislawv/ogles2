@@ -83,6 +83,8 @@ struct OGLES2Share
     GLuint nrbs;
     struct OGLES2FarName *far_tex, *far_buf, *far_rb; /* their tables' names past OGLES2_NEAR_NAMES */
     struct SignalSemaphore lock;      /* every call into a member, while there are two or more */
+    struct OGLES2Buffer *acting[16];  /* buffer.c: static buffers that act as dynamic ones now */
+    UBYTE nacting;
 };
 
 /* A GL context. Opaque to clients (struct OGLES2Context in the headers). */
@@ -949,6 +951,9 @@ struct OGLES2BufferHead
     BOOL mapped;
 };
 void ogles2_buffer_blocks(struct OGLES2Buffer *b);
+/* job.c, a job begun: static buffers that act as dynamic ones and were not
+ * changed for a while are static again (buffer.c, busy_change). */
+void ogles2_buffers_quiet(struct OGLES2Context *ctx);
 #define OGLES2_BH(b) ((const struct OGLES2BufferHead *)(const void *)(b))
 ULONG ogles2_buffer_index_copy(struct OGLES2Context *ctx, struct OGLES2Buffer *b);
 const UBYTE *ogles2_buffer_stream(const struct OGLES2Buffer *b);
