@@ -143,7 +143,7 @@ void ogles2_vc4_job_begin(struct OGLES2Context *ctx, const struct OGLES2Target *
 BOOL ogles2_vc4_job_has_draws(struct OGLES2Context *ctx);
 BOOL ogles2_vc4_job_keep_zs(struct OGLES2Context *ctx);
 const char *ogles2_vc4_job_check(struct OGLES2Context *ctx);
-BOOL ogles2_vc4_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *tg, BOOL store_zs);
+BOOL ogles2_vc4_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *tg, UBYTE keep);
 int ogles2_vc4_job_bin(struct OGLES2Context *ctx, const struct OGLES2Target *tg);
 UBYTE ogles2_vc4_job_render(struct OGLES2Context *ctx);
 int ogles2_vc4_wait_render(UBYTE frame);

@@ -93,23 +93,28 @@ struct zs_save
     UBYTE buffer, format;  /* v3d_ZSTENCIL/v3d_Z, V3D_OUTPUT_IMAGE_FORMAT_* */
 };
 
-static struct zs_save *zs_get(struct OGLES2Context *ctx)
+static void save_free(void **at)
 {
-    struct zs_save *z = ctx->zs_save;
+    struct zs_save *z = *at;
+    if (!z)
+        return;
+    ogles2_mem_free(&z->mem);
+    FreeVec(z);
+    *at = 0;
+}
+
+/* The save at *at, made (anew) for the default framebuffer's size if it is
+ * not: `cpp` bytes a sample. NULL: no memory. */
+static struct zs_save *save_get(struct OGLES2Context *ctx, void **at, ULONG cpp)
+{
+    struct zs_save *z = *at;
     V3DContext *v = ctx->v3d;
-    ULONG cpp, ub_w, ub_h, pw, ph;
-    if (!ctx->depth_bits && !ctx->stencil_bits)
-        return 0;
+    ULONG ub_w, ub_h, pw, ph;
     if (z && z->w == v->width && z->h == v->height && z->msaa == ctx->msaa)
         return z;
-    if (z) {
-        ogles2_mem_free(&z->mem);
-        FreeVec(z);
-        ctx->zs_save = 0;
-    }
+    save_free(at);
     if (!(z = AllocVec(sizeof(*z), MEMF_ANY | MEMF_CLEAR)))
         return 0;
-    cpp = ctx->depth_format == OGLES2_DEPTH_16 ? 2 : 4;
     ub_w = 2 * v3d_utile_width((int)cpp);
     ub_h = 2 * v3d_utile_height((int)cpp);
     pw = ((ULONG)v->width * (ctx->msaa ? 2 : 1) + 4 * ub_w - 1) / (4 * ub_w) * (4 * ub_w);
@@ -123,23 +128,46 @@ static struct zs_save *zs_get(struct OGLES2Context *ctx)
     z->h = v->height;
     z->msaa = ctx->msaa;
     z->height_in_ub = ph / ub_h;
+    *at = z;
+    return z;
+}
+
+static struct zs_save *zs_get(struct OGLES2Context *ctx)
+{
+    struct zs_save *z;
+    if (!ctx->depth_bits && !ctx->stencil_bits)
+        return 0;
+    if (!(z = save_get(ctx, &ctx->zs_save, ctx->depth_format == OGLES2_DEPTH_16 ? 2 : 4)))
+        return 0;
     z->buffer = ctx->depth_format == OGLES2_DEPTH_24 ? v3d_ZSTENCIL : v3d_Z;
     z->format = ctx->depth_format == OGLES2_DEPTH_16 ? V3D_OUTPUT_IMAGE_FORMAT_D16
               : ctx->depth_format == OGLES2_DEPTH_24 ? V3D_OUTPUT_IMAGE_FORMAT_D24S8
                                                      : V3D_OUTPUT_IMAGE_FORMAT_D32F;
-    ctx->zs_save = z;
     return z;
 }
 
-/* aglDestroyContext: the depth and stencil memory. */
+/* The memory for a 4x MSAA frame's samples between two of its jobs (job.c),
+ * before the locks. */
+BOOL ogles2_v3d_job_keep_ms(struct OGLES2Context *ctx)
+{
+    static BOOL logged;
+    BOOL had = ctx->ms_save != 0;
+    struct zs_save *z = save_get(ctx, &ctx->ms_save, 4);
+    if (z && !had)
+        ogles2_log("job: 4x MSAA: the samples kept across a mid-frame flush, %lu bytes", (ULONG)z->mem.size);
+    if (!z && !logged) {
+        logged = TRUE;
+        ogles2_log("job: no memory to keep the 4x MSAA samples across a mid-frame flush: the edges drawn before it "
+                   "stay averaged (logged once)");
+    }
+    return z != 0;
+}
+
+/* aglDestroyContext, another size: the depth and stencil memory, the samples'. */
 void ogles2_v3d_job_free(struct OGLES2Context *ctx)
 {
-    struct zs_save *z = ctx->zs_save;
-    if (z) {
-        ogles2_mem_free(&z->mem);
-        FreeVec(z);
-        ctx->zs_save = 0;
-    }
+    save_free(&ctx->zs_save);
+    save_free(&ctx->ms_save);
 }
 
 /* The job's lists (ogles2_job_begin): tg the framebuffer object's target,
@@ -212,8 +240,14 @@ static ULONG clear_argb(const struct OGLES2Context *ctx)
            to_byte(c[2]);
 }
 
-/* Builds the tile list and the render list. The display must be locked. */
-static void build_render(struct OGLES2Context *ctx, struct zs_save *store_zs)
+static void clear_colors_part3(V3DContext *v, UBYTE rt, ULONG pad);
+
+/* Builds the tile list and the render list. The display must be locked.
+ * store_zs, store_ms: where depth and stencil, and the samples, are kept for
+ * the frame's next job (NULL: they are not); load_ms: the samples loaded
+ * instead of the bitmap (NULL: the bitmap, if the colour is loaded). */
+static void build_render(struct OGLES2Context *ctx, struct zs_save *store_zs, struct zs_save *load_ms,
+                         struct zs_save *store_ms)
 {
     V3DContext *v = ctx->v3d;
     struct OGLES2Display *d = &ctx->display;
@@ -229,9 +263,10 @@ static void build_render(struct OGLES2Context *ctx, struct zs_save *store_zs)
                                                             : V3D_INTERNAL_TYPE_DEPTH32F;
     ULONG argb, abgr;
     UBYTE flip_y = (ctx->probe & OGLES2_PROBE_FLIP_Y) ? TRUE : FALSE;
-    /* 4x MSAA: the colour stored resolved (the four samples averaged), the
-     * colour loaded into every sample; depth kept across a flush with all
-     * four (Mesa v3dx_rcl.c's decimate modes). */
+    /* 4x MSAA: the colour stored resolved (the four samples averaged), and
+     * loaded so into every sample when the frame begins on the picture there;
+     * depth and, beside the resolved ones, the samples kept across a flush
+     * with all four (Mesa v3dx_rcl.c's decimate modes). */
     UBYTE msaa = ctx->msaa;
     UBYTE zs_decimate = msaa ? V3D_DECIMATE_MODE_ALL_SAMPLES : V3D_DECIMATE_MODE_SAMPLE_0;
     /* Depth and stencil from the frame's previous job, unless this one
@@ -263,7 +298,11 @@ static void build_render(struct OGLES2Context *ctx, struct zs_save *store_zs)
     DoCommand(v, v3d_OP_TILE_COORDINATES_IMPLICIT);
     /* Probe Y: Flip Y on both, with the height it needs (Mesa's XML: "used
      * for y flip"). */
-    if (!clear_color && !(ctx->job_noload & OGLES2_DISCARD_COLOR))
+    if (load_ms)
+        LoadTileBufferGeneral(v, v3d_RENDER_TARGET_0, V3D_MEMORY_FORMAT_UIF_NO_XOR, FALSE,
+                              V3D_DECIMATE_MODE_ALL_SAMPLES, V3D_OUTPUT_IMAGE_FORMAT_RGBA8, FALSE, FALSE, FALSE,
+                              load_ms->height_in_ub, 0, load_ms->base);
+    else if (!clear_color && !(ctx->job_noload & OGLES2_DISCARD_COLOR))
         LoadTileBufferGeneral(v, v3d_RENDER_TARGET_0, V3D_MEMORY_FORMAT_RASTER, flip_y,
                               V3D_DECIMATE_MODE_SAMPLE_0, V3D_OUTPUT_IMAGE_FORMAT_RGBA8, FALSE, FALSE,
                               d->rb_swap, d->bprow, flip_y ? height : 0, d->base);
@@ -287,6 +326,10 @@ static void build_render(struct OGLES2Context *ctx, struct zs_save *store_zs)
                            msaa ? V3D_DECIMATE_MODE_4X : V3D_DECIMATE_MODE_SAMPLE_0,
                            V3D_OUTPUT_IMAGE_FORMAT_RGBA8, FALSE, FALSE,
                            d->rb_swap, d->bprow, flip_y ? height : 0, d->base);
+    if (store_ms) /* the same tile once more, not resolved (Mesa's v3dv: the resolve's store, then the image's) */
+        StoreTileBufferGeneral(v, v3d_RENDER_TARGET_0, V3D_MEMORY_FORMAT_UIF_NO_XOR, FALSE, V3D_DITHER_MODE_NONE,
+                               V3D_DECIMATE_MODE_ALL_SAMPLES, V3D_OUTPUT_IMAGE_FORMAT_RGBA8, FALSE, FALSE, FALSE,
+                               store_ms->height_in_ub, 0, store_ms->base);
     if (store_zs)
         StoreTileBufferGeneral(v, store_zs->buffer, V3D_MEMORY_FORMAT_UIF_NO_XOR, FALSE,
                                V3D_DITHER_MODE_NONE, zs_decimate, store_zs->format,
@@ -317,11 +360,17 @@ static void build_render(struct OGLES2Context *ctx, struct zs_save *store_zs)
     argb = clear_argb(ctx);
     abgr = (argb & 0xFF00FF00UL) | ((argb & 0x00FF0000UL) >> 16) | ((argb & 0x000000FFUL) << 16);
     TileRenderingModeCFGClearColorsPart1(v, 0, abgr);
+    if (load_ms || store_ms) { /* a UIF image: its padding if Mesa sends it (build_render_fbo) */
+        ULONG ub = (load_ms ? load_ms : store_ms)->height_in_ub;
+        if (ub - ((ULONG)height + 7) / 8 >= 15)
+            clear_colors_part3(v, 0, ub);
+    }
     if (ctx->probe & OGLES2_PROBE_LOG_CLEAR)
         ogles2_log("job: frame %lu, clear %s, ARGB %08lx, packet ABGR %08lx; colour %s", ctx->frames,
                    clear_color ? "colour" : "no colour", argb, abgr,
                    (ULONG)(clear_color ? "cleared"
-                           : (ctx->job_noload & OGLES2_DISCARD_COLOR) ? "discarded, not loaded" : "loaded"));
+                           : (ctx->job_noload & OGLES2_DISCARD_COLOR) ? "discarded, not loaded"
+                           : load_ms ? "loaded, its samples" : "loaded"));
     TileRenderingModeCFGColor(v, 1, V3D_INTERNAL_BPP_32, V3D_INTERNAL_TYPE_8, 0);
     TileRenderingModeCFGZSClearValues(v, ctx->job_clear_zs ? ctx->job_clear_stencil : 0,
                                       ctx->job_clear_zs ? ctx->job_clear_depth : 1.0f);
@@ -622,7 +671,7 @@ static void pools(V3DContext *v, const struct OGLES2Target *tg, ULONG *ta, ULONG
 
 /* The render lists, with the GPU and (default framebuffer) the bitmap
  * locked. FALSE: a list overflowed. */
-BOOL ogles2_v3d_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *tg, BOOL store_zs)
+BOOL ogles2_v3d_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *tg, UBYTE keep)
 {
     V3DContext *v = ctx->v3d;
     ULONG ta, ta_size, ts;
@@ -630,7 +679,8 @@ BOOL ogles2_v3d_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *
         pools(v, tg, &ta, &ta_size, &ts);
         build_render_fbo(ctx, tg, ta);
     } else {
-        build_render(ctx, store_zs ? zs_get(ctx) : 0);
+        build_render(ctx, keep & OGLES2_KEEP_ZS ? zs_get(ctx) : 0, keep & OGLES2_LOAD_MS ? ctx->ms_save : 0,
+                     keep & OGLES2_KEEP_MS ? ctx->ms_save : 0);
     }
     return !any_overflow(v);
 }

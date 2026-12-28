@@ -382,6 +382,13 @@ ogles2.library/aglCreateContext2               ogles2.library/aglCreateContext2
                compiled variant (instructions, threads, spills).
            OGLES2_CCT_PISTORM_MSAA (ULONG): 0 or 4 samples per pixel for
                the default framebuffer; without the tag, ENV:OGLES2/MSAA.
+               A frame rendered in parts (glReadPixels(), glFlush(),
+               glFinish(), or a framebuffer object drawn before its end)
+               keeps its samples in GPU memory in between (Pi 4): width x
+               height x 16 bytes, from the first such frame on. A program
+               that draws into its own bitmap (OGLES2_CCT_BITMAP) does so
+               between frames, after aglSwapBuffers(), not between such
+               parts: the next part's samples replace it.
            OGLES2_CCT_PISTORM_SWAP_BEHAVIOR (ULONG): what aglSwapBuffers()
                leaves in the default framebuffer's colour, as EGL's
                EGL_SWAP_BEHAVIOR (and with its values):

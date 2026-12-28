@@ -42,6 +42,11 @@ struct OGLES2Library
     struct OGLES2Context *pend_ctx;       /* a context whose render may still run (job.c), */
     struct Task *pend_task;               /* the task that submitted it, */
     UBYTE pend_frame;                     /* and its v3d_submit_render count */
+    /* The bitmaps last rendered into as a context's default framebuffer, and
+     * the last job (its serial) that did: two contexts may draw into the same
+     * one (job.c, bitmap_rendered; under Forbid). */
+    struct { struct BitMap *bitmap; ULONG job; } rendered[16];
+    UBYTE rendered_next;                  /* the entry a bitmap not there takes */
 };
 
 /* Objects shared between contexts (OGLES2_CCT_SHARE_WITH; GLES 2.0 appendix
@@ -628,6 +633,10 @@ struct OGLES2Context
     ULONG chained_blocks;           /* binning-list blocks added (job.c); the first is logged */
     void *zs_save;                  /* job.c: memory for depth/stencil across a mid-frame flush */
     BOOL zs_saved;                  /* the next job of this frame loads depth/stencil from it */
+    void *ms_save;                  /* job_v3d.c: memory for the 4x MSAA default framebuffer's samples (colour)
+                                     * across a mid-frame flush, as zs_save */
+    BOOL ms_saved;                  /* the next job of this frame loads them, not the resolved bitmap */
+    ULONG ms_job;                   /* the last job that rendered into the default framebuffer (its serial) */
     BOOL zs_logged;
     /* Framebuffer objects (fbo.c, plan 7.7). width/height/depth_bits/
      * stencil_bits/depth_format above are the default framebuffer's; the
@@ -704,6 +713,7 @@ struct OGLES2Context
 #define OGLES2_PROBE_CPU_COPY 1024UL /* K: glCopyTex* through the CPU, not drawn by the GPU (copy.c) */
 /* The Pi 3 port's measurement (docs/PI3_PLAN.md §4.2, P2): */
 #define OGLES2_PROBE_VC4KEYS 2048UL /* V: log the distinct VC4 shader keys each program's draws need (vc4keys.c) */
+#define OGLES2_PROBE_NO_MS_SAVE 8192UL /* X: 4x MSAA samples not kept across a mid-frame flush, as until 1.5-beta3 (job.c) */
 #define OGLES2_PROBE_VC4RECORDS 4096UL /* R: write each program's VC4 key records to T:ogles2-vc4keys/ for the
                                         * offline corpus (ogles2/vc4/drawkey_vc4.c) */
 void ogles2_vc4_record_draw(struct OGLES2Context *ctx, struct OGLES2Program *p, GLenum mode, int psize);

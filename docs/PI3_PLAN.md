@@ -2664,6 +2664,13 @@ Small, in the same step: a cap on the log file (`LogMax`), the build's date and 
   rendered at the start of the next draw (`JOB_RETIRED_MAX`, `ogles2_job_begin`; both chips). m10-1 on the Pi 4 card: 62 checks passed,
   0 bytes less after the 600 refills, which take 60 ms instead of 110 s.
 
+- **4x MSAA in parts and early Z, done for the Pi 4 (2026-12-28).** A job that drew and ends before its frame stores the four samples of
+  its colour beside the resolved picture, and the frame's next job loads those (`ogles2/job.c`, "the samples of a 4x MSAA default
+  framebuffer"; the backend's `job_keep_ms` and `job_build`'s `OGLES2_KEEP_MS`, `OGLES2_LOAD_MS`; `v3d/job_v3d.c`), unless another context
+  rendered into the same bitmap since. A frame of one job pays nothing. Early Z is off for a whole job with an odd width or height, and
+  for one that loads 16-bit depth in 4x MSAA (`v3d/draw_v3d.c`). Probe letter `X`: the samples not kept. m6-10 on the Pi 4 card 259
+  checks passed (beta 3: 16 failed): 24 scenes for each depth format, drawn whole and again in 277 to 298 parts more, the same to the pixel.
+  On VC4 `job_keep_ms` is 0 until step 5.
 - **The cache, done (2026-12-28).** `OGLES2Cache:<compiler>/<d>/`, the compiler's id the hash of its size and build stamp, `<d>` the first
   digit of the file's name; without the assign `T:` as before. The size limit (64 MB, 8,192 files; ogles3 has none) looks through every
   compiler's drawer: what this compiler did not make goes first, whatever its date, then the oldest. `RawDoFmt` writes the drawer's

@@ -346,6 +346,7 @@ const struct OGLES2Backend ogles2_backend_vc4 = {
     ogles2_vc4_job_begin,
     ogles2_vc4_job_has_draws,
     ogles2_vc4_job_keep_zs,
+    0, /* job_keep_ms: not yet (PI3_PLAN 11.3, step 5) */
     ogles2_vc4_job_check,
     ogles2_vc4_job_build,
     ogles2_vc4_job_bin,

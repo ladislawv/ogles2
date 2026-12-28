@@ -15,7 +15,8 @@
  *  - The default framebuffer's depth and stencil are cleared at the start of
  *    every tile and neither loaded nor stored (plan 7.2: EGL leaves them
  *    undefined after a swap), except across a flush in the middle of a
- *    frame (glReadPixels, glFlush), which keeps them for the frame's next job.
+ *    frame (glReadPixels, glFlush), which keeps them for the frame's next job,
+ *    and with 4x MSAA the colour's four samples (below, bitmap_rendered).
  *    Its colour is loaded unless the job clears it or it was discarded
  *    before the job began: by the program (fbo.c), or by aglSwapBuffers for
  *    a context that does not preserve it (EGL_BUFFER_DESTROYED, the default
@@ -157,10 +158,60 @@ void ogles2_job_clear(struct OGLES2Context *ctx, GLbitfield mask)
     }
 }
 
+/* The frame is over: nothing is kept for the next one. */
+static void frame_over(struct OGLES2Context *ctx)
+{
+    ctx->zs_saved = FALSE;
+    ctx->ms_saved = FALSE;
+}
+
 void ogles2_job_free(struct OGLES2Context *ctx)
 {
     ogles2_backend->job_free(ctx);
-    ctx->zs_saved = FALSE;
+    frame_over(ctx);
+}
+
+/* ---- the samples of a 4x MSAA default framebuffer across a mid-frame flush ----
+ * The bitmap holds the colour resolved, for the display, glReadPixels and the
+ * copies. Loaded back from there every sample of a pixel had the average, and
+ * what the next job drew over a partly covered pixel left some of the old
+ * colour in it (ogles3's e7ae961, 2026-12-26). So a job that drew and ends
+ * before its frame stores the four samples too, as depth is kept, and the
+ * frame's next job loads those, unless the bitmap is newer. Their memory (four
+ * times the colour's) is taken at the first such flush; a frame of one job has
+ * no use for it. */
+
+/* The open job renders into the default framebuffer's bitmap. */
+static void bitmap_rendered(struct OGLES2Context *ctx)
+{
+    struct OGLES2Library *l = OGLES2LibBase;
+    int i;
+    ctx->ms_job = ctx->job_serial;
+    Forbid();
+    for (i = 0; i < 16 && l->rendered[i].bitmap != ctx->display.bitmap; i++)
+        ;
+    if (i == 16) {
+        i = l->rendered_next;
+        l->rendered_next = (UBYTE)((i + 1) & 15);
+        l->rendered[i].bitmap = ctx->display.bitmap;
+    }
+    l->rendered[i].job = ctx->job_serial;
+    Permit();
+}
+
+/* No other context has since this one's last job (or it is not known: 16
+ * other bitmaps rendered into since). */
+static BOOL bitmap_ours(struct OGLES2Context *ctx)
+{
+    const struct OGLES2Library *l = OGLES2LibBase;
+    BOOL ours = FALSE;
+    int i;
+    Forbid();
+    for (i = 0; i < 16; i++)
+        if (l->rendered[i].bitmap == ctx->display.bitmap)
+            ours = l->rendered[i].job == ctx->ms_job;
+    Permit();
+    return ours;
 }
 
 /* The colour image after the GPU's write: nothing here. The CPU reads it
@@ -219,7 +270,7 @@ static void after_render(struct OGLES2Context *ctx, struct OGLES2Framebuffer *fb
     } else {
         ogles2_log("job: render %s", (ULONG)(wr == OGLES2_WAIT_TIMED_OUT ? "timed out" : "failed"));
         if (!fb)
-            ctx->zs_saved = FALSE;
+            frame_over(ctx); /* neither depth nor the samples were stored */
     }
 }
 
@@ -351,7 +402,8 @@ BOOL ogles2_job_flush(struct OGLES2Context *ctx, BOOL frame_end)
     const char *drop = 0;
     struct OGLES2Framebuffer *fb = ctx->job_fb;
     struct OGLES2Target tg;
-    BOOL store_zs = FALSE;
+    UBYTE keep = 0;       /* OGLES2_KEEP_*: what the job stores for the frame's next one, or loads from the last */
+    BOOL ms_kept = FALSE; /* the samples are there for the next job */
     ULONG t0, t1, t2, t3;
     BOOL defer, queue = FALSE;
 
@@ -379,7 +431,7 @@ BOOL ogles2_job_flush(struct OGLES2Context *ctx, BOOL frame_end)
     ogles2_flip_trace('f', fb != 0);
     if (!ctx->job_open) {
         if (frame_end)
-            ctx->zs_saved = FALSE;
+            frame_over(ctx);
         return TRUE;
     }
     t0 = t1 = t2 = t3 = ogles2_clock_us();
@@ -390,8 +442,24 @@ BOOL ogles2_job_flush(struct OGLES2Context *ctx, BOOL frame_end)
      * but a colour clear between two read-backs must hand them on (dEQP-GLES2
      * multisample.stencil lost its stencil there). */
     if (!fb && !frame_end && (be->job_has_draws(ctx) || ctx->zs_saved || ctx->job_clear_zs) &&
-        !(ctx->job_discard & (OGLES2_DISCARD_DEPTH | OGLES2_DISCARD_STENCIL)))
-        store_zs = be->job_keep_zs(ctx); /* FALSE without depth and stencil, or memory */
+        !(ctx->job_discard & (OGLES2_DISCARD_DEPTH | OGLES2_DISCARD_STENCIL)) &&
+        be->job_keep_zs(ctx)) /* FALSE without depth and stencil, or memory */
+        keep = OGLES2_KEEP_ZS;
+    /* The samples: loaded if the last job kept them, this one loads the colour
+     * and the bitmap is not newer (another context rendered into it since);
+     * stored if the job drew. One that only cleared has the same colour in all
+     * four, which the bitmap keeps; one that did nothing to the colour leaves
+     * those loaded as they are. */
+    if (!fb && ctx->job_msaa && be->job_keep_ms && !(ctx->probe & OGLES2_PROBE_NO_MS_SAVE)) {
+        if (ctx->ms_saved && !ctx->job_clear_color && !(ctx->job_noload & OGLES2_DISCARD_COLOR) && bitmap_ours(ctx))
+            keep |= OGLES2_LOAD_MS;
+        if (!frame_end) {
+            BOOL drew = be->job_has_draws(ctx);
+            if (drew && be->job_keep_ms(ctx))
+                keep |= OGLES2_KEEP_MS;
+            ms_kept = (keep & (drew ? OGLES2_KEEP_MS : OGLES2_LOAD_MS)) != 0;
+        }
+    }
     if ((drop = be->job_check(ctx)) != 0)
         goto out;
     if (fb && !ogles2_fbo_target(ctx, fb, TRUE, &tg)) {
@@ -443,10 +511,12 @@ BOOL ogles2_job_flush(struct OGLES2Context *ctx, BOOL frame_end)
         drop = "the render bitmap could not be locked";
         goto out;
     }
-    if (!fb)
+    if (!fb) {
         ctx->display.sb_drawn = TRUE; /* screen buffers: this frame has a picture to show */
+        bitmap_rendered(ctx);
+    }
 
-    if (!be->job_build(ctx, fb ? &tg : 0, store_zs)) {
+    if (!be->job_build(ctx, fb ? &tg : 0, keep)) {
         if (!fb)
             ogles2_display_unlock(&ctx->display);
         v3d_gpu_unlock(gpu);
@@ -495,7 +565,7 @@ BOOL ogles2_job_flush(struct OGLES2Context *ctx, BOOL frame_end)
         ogles2_job_gen++;
         ctx->job_open = FALSE;
         if (frame_end)
-            ctx->zs_saved = FALSE;
+            frame_over(ctx);
         return TRUE;
     }
     if (wb == OGLES2_WAIT_OK) {
@@ -533,9 +603,10 @@ BOOL ogles2_job_flush(struct OGLES2Context *ctx, BOOL frame_end)
             ctx->job_open = FALSE;
             if (fb) {
                 if (frame_end)
-                    ctx->zs_saved = FALSE;
+                    frame_over(ctx);
             } else {
-                ctx->zs_saved = store_zs; /* undone if the render fails */
+                ctx->zs_saved = (keep & OGLES2_KEEP_ZS) != 0; /* undone if the render fails */
+                ctx->ms_saved = ms_kept;
             }
             return TRUE;
         }
@@ -574,11 +645,12 @@ out:
         /* The default framebuffer's saved depth and stencil stay for its
          * next job, unless the frame ends here. */
         if (frame_end)
-            ctx->zs_saved = FALSE;
+            frame_over(ctx);
     } else {
         /* The next job loads depth and stencil only if this one stored them
-         * and rendered (a frame end stores nothing). */
-        ctx->zs_saved = !drop && wr == OGLES2_WAIT_OK && store_zs;
+         * and rendered (a frame end stores nothing); so the samples. */
+        ctx->zs_saved = !drop && wr == OGLES2_WAIT_OK && (keep & OGLES2_KEEP_ZS);
+        ctx->ms_saved = !drop && wr == OGLES2_WAIT_OK && ms_kept;
     }
     if (drop) {
         ctx->frames_dropped++;

@@ -323,12 +323,12 @@ static void object_pass(const struct OGLES2Context *ctx, const struct OGLES2Targ
         t->clear |= VC4_COLOR; /* discarded: undefined, the tile buffer's is cleared */
 }
 
-BOOL ogles2_vc4_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *tg, BOOL store_zs)
+BOOL ogles2_vc4_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *tg, UBYTE keep)
 {
     struct vc4_ctx *c = VC4_CTX(ctx);
     struct vc4_job *job = &c->job[c->build];
     struct vc4_target *t = &job->target;
-    BOOL has_zs;
+    BOOL has_zs, store_zs = (keep & OGLES2_KEEP_ZS) != 0;
     int k;
     target_clears(ctx, t, c->color_format);
     if (!tg) {

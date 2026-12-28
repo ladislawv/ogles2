@@ -64,7 +64,12 @@ extern "C" {
  * 4x multisample antialiasing in the GPU's tile buffer, resolved as each
  * frame is stored (GL_SAMPLE_BUFFERS 1, GL_SAMPLES 4). Without the tag,
  * the environment variable OGLES2/MSAA (4 or 0) decides, so a program can
- * be given it from the Shell. Framebuffer objects are not multisampled. */
+ * be given it from the Shell. Framebuffer objects are not multisampled. A
+ * frame rendered in parts (glReadPixels, glFlush, glFinish, or a framebuffer
+ * object drawn before its end) keeps its samples in GPU memory in between
+ * (Pi 4), width x height x 16 bytes from the first such frame on; into its own bitmap
+ * (OGLES2_CCT_BITMAP) a program draws between frames, after aglSwapBuffers,
+ * not between such parts: the next part's samples replace that. */
 #define OGLES2_CCT_PISTORM_MSAA             (OGLES2_CCT_PISTORM_MIN + 5)
 /* (OGLES2_CCT_PISTORM_MIN + 6 is ogles3.library's ES_VERSION: not used here.) */
 /* ULONG (aglCreateContext2, aglSetParams2): what aglSwapBuffers leaves in

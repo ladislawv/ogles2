@@ -74,6 +74,7 @@ const struct OGLES2Backend ogles2_backend_v3d = {
     ogles2_v3d_job_begin,
     ogles2_v3d_job_has_draws,
     ogles2_v3d_job_keep_zs,
+    ogles2_v3d_job_keep_ms,
     ogles2_v3d_job_check,
     ogles2_v3d_job_build,
     ogles2_v3d_job_bin,

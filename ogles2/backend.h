@@ -102,6 +102,12 @@ struct OGLES2Caps
     float max_lod_bias;          /* EXT_texture_lod_bias */
 };
 
+/* What a job of the default framebuffer keeps for its frame's next one, or takes
+ * from the last (job_build's keep; 0 for a framebuffer object's). */
+#define OGLES2_KEEP_ZS 1 /* depth and stencil stored (job_keep_zs has their memory) */
+#define OGLES2_KEEP_MS 2 /* 4x MSAA: the colour's four samples stored too, beside the resolved ones (job_keep_ms) */
+#define OGLES2_LOAD_MS 4 /* 4x MSAA: those the last job kept loaded, not the bitmap */
+
 struct OGLES2Backend
 {
     const char *name;            /* for the log */
@@ -134,7 +140,8 @@ struct OGLES2Backend
     /* Jobs (job.c's order): begin the lists (tg: a framebuffer object's
      * target, or NULL for the default framebuffer and for an object
      * without tile pools, bad); has a draw; memory for depth and stencil
-     * kept past the job (before the locks); why it cannot render, or 0;
+     * kept past the job (before the locks), and for a 4x MSAA one's samples
+     * (0: the backend does not keep them); why it cannot render, or 0;
      * build the render lists (GPU and bitmap locked; FALSE: overflow);
      * submit the binning and wait (OGLES2_WAIT_*); submit the render (its
      * frame number); wait for a render; after a finished render; the job
@@ -143,8 +150,9 @@ struct OGLES2Backend
     void (*job_begin)(struct OGLES2Context *ctx, const struct OGLES2Target *tg, BOOL bad);
     BOOL (*job_has_draws)(struct OGLES2Context *ctx);
     BOOL (*job_keep_zs)(struct OGLES2Context *ctx);
+    BOOL (*job_keep_ms)(struct OGLES2Context *ctx);
     const char *(*job_check)(struct OGLES2Context *ctx);
-    BOOL (*job_build)(struct OGLES2Context *ctx, const struct OGLES2Target *tg, BOOL store_zs);
+    BOOL (*job_build)(struct OGLES2Context *ctx, const struct OGLES2Target *tg, UBYTE keep);
     int (*job_bin)(struct OGLES2Context *ctx, const struct OGLES2Target *tg);
     UBYTE (*job_render)(struct OGLES2Context *ctx);
     int (*wait_render)(UBYTE frame);
