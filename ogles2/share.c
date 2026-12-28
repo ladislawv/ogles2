@@ -83,6 +83,7 @@ BOOL ogles2_share_leave(struct OGLES2Context *ctx)
         set_locks(sh);
         return FALSE;
     }
+    ogles2_labels_free(sh);
     /* The modules freed the objects and their tables (members was 1). */
     FreeVec(sh);
     return TRUE;

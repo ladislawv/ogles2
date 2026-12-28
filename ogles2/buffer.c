@@ -365,6 +365,7 @@ void ogles2_glDeleteBuffers(struct OGLES2Context *ctx, GLsizei n, const GLuint *
     int a;
     if (!ogles2_context_valid(ctx))
         return;
+    ogles2_labels_forget(ctx, GL_BUFFER_KHR, n, buffers); /* KHR_debug's labels of the names */
     if (n < 0) {
         ogles2_error(ctx, GL_INVALID_VALUE);
         return;

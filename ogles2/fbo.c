@@ -575,6 +575,7 @@ void ogles2_glDeleteFramebuffers(struct OGLES2Context *ctx, GLsizei n, const GLu
     int a;
     if (!ogles2_context_valid(ctx))
         return;
+    ogles2_labels_forget(ctx, GL_FRAMEBUFFER, n, framebuffers); /* KHR_debug's labels of the names */
     if (n < 0) {
         ogles2_error(ctx, GL_INVALID_VALUE);
         return;
@@ -609,6 +610,7 @@ void ogles2_glDeleteRenderbuffers(struct OGLES2Context *ctx, GLsizei n, const GL
     int a;
     if (!ogles2_context_valid(ctx))
         return;
+    ogles2_labels_forget(ctx, GL_RENDERBUFFER, n, renderbuffers); /* KHR_debug's labels of the names */
     if (n < 0) {
         ogles2_error(ctx, GL_INVALID_VALUE);
         return;

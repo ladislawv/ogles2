@@ -493,6 +493,7 @@ void ogles2_glDeleteTextures(struct OGLES2Context *ctx, GLsizei n, const GLuint 
     int u;
     if (!ogles2_context_valid(ctx))
         return;
+    ogles2_labels_forget(ctx, GL_TEXTURE, n, textures); /* KHR_debug's labels of the names */
     if (n < 0) {
         ogles2_error(ctx, GL_INVALID_VALUE);
         return;

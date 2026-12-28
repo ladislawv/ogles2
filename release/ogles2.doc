@@ -89,7 +89,26 @@ ogles2.library/--background--                   ogles2.library/--background--
        EXT_texture_compression_dxt1, EXT_texture_compression_s3tc,
        ANGLE_texture_compression_dxt3, ANGLE_texture_compression_dxt5,
        EXT_clip_control, EXT_draw_buffers, NV_fbo_color_attachments,
-       OES_required_internalformat, EXT_color_buffer_half_float.
+       OES_required_internalformat, EXT_color_buffer_half_float,
+       OES_vertex_array_object, EXT_unpack_subimage, EXT_map_buffer_range,
+       EXT_multi_draw_arrays, KHR_debug.
+
+       OES_vertex_array_object: a buffer deleted while a vertex array
+       object that is not bound uses it is kept until the last such object
+       lets go of it.
+
+       EXT_map_buffer_range: glUnmapBufferOES() ends the mapping. Only the
+       range written, or the pieces flushed, are converted for the GPU
+       again; glMapBufferOES() has the whole buffer converted again.
+
+       KHR_debug: debug messages with their filters and debug groups, the
+       message log (64 messages of at most 256 characters) or the
+       program's callback, and labels on buffers, shaders, programs,
+       textures, renderbuffers, framebuffers and vertex array objects.
+       Every GL error is a message while GL_DEBUG_OUTPUT_KHR is enabled (it
+       starts disabled: no context is a debug context). The callback is a
+       C function with its arguments on the stack, called from the task
+       that makes the GL call, during that call.
 
        EXT_color_buffer_half_float: half-float RGBA textures
        (OES_texture_half_float) and GL_RGBA16F_EXT, GL_RGB16F_EXT,

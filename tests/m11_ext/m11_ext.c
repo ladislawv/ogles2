@@ -2,7 +2,7 @@
  * M11 test: the extensions of docs/PI3_PLAN.md 11.3 step 7, taken over from
  * ogles3. On a hidden 128x128 bitmap; nothing to watch. Each part prints
  * what differs.
- *   usage: m11_ext [TEST=vao|unpack|map|multi] [SEED=n]
+ *   usage: m11_ext [TEST=vao|unpack|map|multi|debug] [SEED=n]
  *   vao     OES_vertex_array_object: objects with buffers, layouts and
  *           element buffers of their own drawn in turn, what a bind changes
  *           and what not, buffers deleted while an object still uses them,
@@ -17,6 +17,10 @@
  *           by piece, every draw compared; errors; the ranges asked for
  *   multi   EXT_multi_draw_arrays: several ranges of arrays and of indices
  *           (each type, from a buffer and from memory) in one call; errors
+ *   debug   KHR_debug: errors as messages to a callback and to the log,
+ *           inserted messages, groups, filters, labels on every kind of
+ *           object and gone with it, the limits, two contexts sharing, no
+ *           memory lost
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -859,6 +863,245 @@ static void test_multi(void)
     glDeleteProgram(p);
 }
 
+/* ---- debug */
+static struct
+{
+    int calls;
+    GLenum source, type, severity;
+    GLuint id;
+    GLsizei length;
+    char text[256];
+} cb;
+
+static void GL_APIENTRY debug_cb(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length,
+                                 const GLchar *message, const void *user)
+{
+    cb.calls += *(const int *)user;
+    cb.source = source;
+    cb.type = type;
+    cb.id = id;
+    cb.severity = severity;
+    cb.length = length;
+    strncpy(cb.text, message, sizeof(cb.text) - 1);
+}
+
+static GLint get_int(GLenum pname)
+{
+    GLint v = -999;
+    glGetIntegerv(pname, &v);
+    return v;
+}
+
+static int label_is(GLenum what, GLuint name, const char *label)
+{
+    char got[64] = "?";
+    GLsizei l = -1;
+    glGetObjectLabelKHR(what, name, sizeof(got), &l, got);
+    if (!strcmp(got, label) && l == (GLsizei)strlen(label))
+        return 1;
+    printf("     object 0x%lx %lu: label \"%s\" (%ld), not \"%s\"\n", (unsigned long)what, (unsigned long)name, got,
+           (long)l, label);
+    return 0;
+}
+
+static void test_debug(struct BitMap *bm)
+{
+    static const char *const fn[] = {"glDebugMessageControlKHR", "glDebugMessageInsertKHR", "glDebugMessageCallbackKHR",
+                                     "glGetDebugMessageLogKHR", "glPushDebugGroupKHR", "glPopDebugGroupKHR",
+                                     "glObjectLabelKHR", "glGetObjectLabelKHR", "glObjectPtrLabelKHR",
+                                     "glGetObjectPtrLabelKHR", "glGetPointervKHR", 0};
+    static const char text[] = "a message of the program";
+    static const int one = 1;
+    static const GLenum kinds[7] = {GL_BUFFER_KHR, GL_SHADER_KHR,  GL_PROGRAM_KHR,     GL_TEXTURE,
+                                    GL_RENDERBUFFER, GL_FRAMEBUFFER, GL_VERTEX_ARRAY_KHR};
+    static char big[300];
+    ULONG before, after, err = 0;
+    GLenum src[2], type[2], sev[2];
+    GLuint id[2], n, o[7], idf[2];
+    GLsizei len[2], l;
+    GLint i0;
+    char log[160], label[16], msg[120], name[16];
+    void *ctx, *two, *f = 0, *u = 0;
+    int k, ok;
+    before = AvailMem(MEMF_ANY);
+    ctx = aglCreateContextTags2(&err, OGLES2_CCT_BITMAP, (ULONG)bm, OGLES2_CCT_VSYNC, FALSE, TAG_DONE);
+    if (!ctx) {
+        check(0, "debug: a context of its own");
+        return;
+    }
+    aglMakeCurrent(ctx);
+    check(listed("GL_KHR_debug", fn), "debug: listed, its functions found");
+    check(!glIsEnabled(GL_DEBUG_OUTPUT_KHR) && !glIsEnabled(GL_DEBUG_OUTPUT_SYNCHRONOUS_KHR) &&
+              get_int(GL_DEBUG_GROUP_STACK_DEPTH_KHR) == 1 && get_int(GL_MAX_DEBUG_MESSAGE_LENGTH_KHR) == 256 &&
+              get_int(GL_MAX_DEBUG_LOGGED_MESSAGES_KHR) == 64 && get_int(GL_MAX_DEBUG_GROUP_STACK_DEPTH_KHR) == 64 &&
+              get_int(GL_MAX_LABEL_LENGTH_KHR) == 256 && get_int(GL_DEBUG_LOGGED_MESSAGES_KHR) == 0 &&
+              error_is(GL_NO_ERROR, "limits"),
+          "debug: output off, its limits");
+    glEnable(0x1234);
+    ok = error_is(GL_INVALID_ENUM, "off") && get_int(GL_DEBUG_LOGGED_MESSAGES_KHR) == 0;
+    glEnable(GL_DEBUG_OUTPUT_KHR);
+    glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS_KHR);
+    ok = ok && glIsEnabled(GL_DEBUG_OUTPUT_KHR) && glIsEnabled(GL_DEBUG_OUTPUT_SYNCHRONOUS_KHR) &&
+         get_int(GL_DEBUG_OUTPUT_KHR) == 1;
+    glDebugMessageCallbackKHR(debug_cb, &one);
+    glGetPointervKHR(GL_DEBUG_CALLBACK_FUNCTION_KHR, &f);
+    glGetPointervKHR(GL_DEBUG_CALLBACK_USER_PARAM_KHR, &u);
+    memset(&cb, 0, sizeof(cb));
+    glEnable(0x1234);
+    glBindTexture(0x4321, 0); /* the second error: a message too, glGetError has the first */
+    check(ok && cb.calls == 2 && cb.source == GL_DEBUG_SOURCE_API_KHR && cb.type == GL_DEBUG_TYPE_ERROR_KHR &&
+              cb.id == GL_INVALID_ENUM && cb.severity == GL_DEBUG_SEVERITY_HIGH_KHR && cb.text[0] &&
+              cb.length == (GLsizei)strlen(cb.text) && f == (void *)debug_cb && u == (void *)&one &&
+              error_is(GL_INVALID_ENUM, "the callback's error"),
+          "debug: each error a message to the callback");
+    glDebugMessageCallbackKHR(0, 0);
+    glEnable(0x1234);
+    ok = error_is(GL_INVALID_ENUM, "logged");
+    glDebugMessageInsertKHR(GL_DEBUG_SOURCE_APPLICATION_KHR, GL_DEBUG_TYPE_MARKER_KHR, 7,
+                            GL_DEBUG_SEVERITY_NOTIFICATION_KHR, -1, text);
+    n = (GLuint)get_int(GL_DEBUG_LOGGED_MESSAGES_KHR);
+    l = get_int(GL_DEBUG_NEXT_LOGGED_MESSAGE_LENGTH_KHR);
+    check(ok && n == 2 && glGetDebugMessageLogKHR(2, sizeof(log), src, type, id, sev, len, log) == 2 &&
+              src[0] == GL_DEBUG_SOURCE_API_KHR && type[0] == GL_DEBUG_TYPE_ERROR_KHR && l == len[0] &&
+              src[1] == GL_DEBUG_SOURCE_APPLICATION_KHR && type[1] == GL_DEBUG_TYPE_MARKER_KHR && id[1] == 7 &&
+              sev[1] == GL_DEBUG_SEVERITY_NOTIFICATION_KHR && len[1] == (GLsizei)sizeof(text) &&
+              !strcmp(log + len[0], text) && get_int(GL_DEBUG_LOGGED_MESSAGES_KHR) == 0,
+          "debug: without a callback the log, an inserted message");
+
+    /* Groups and filters */
+    glPushDebugGroupKHR(GL_DEBUG_SOURCE_APPLICATION_KHR, 3, 5, "group, cut");
+    glDebugMessageControlKHR(GL_DEBUG_SOURCE_API_KHR, GL_DEBUG_TYPE_ERROR_KHR, GL_DONT_CARE, 0, 0, GL_FALSE);
+    glEnable(0x1234); /* filtered out in the group */
+    ok = get_int(GL_DEBUG_GROUP_STACK_DEPTH_KHR) == 2 && get_int(GL_DEBUG_LOGGED_MESSAGES_KHR) == 1;
+    glPopDebugGroupKHR();
+    glEnable(0x1234); /* the filter went with the group */
+    memset(log, 0, sizeof(log));
+    ok = ok && glGetDebugMessageLogKHR(2, sizeof(log), 0, type, id, 0, 0, log) == 2 &&
+         type[0] == GL_DEBUG_TYPE_PUSH_GROUP_KHR && type[1] == GL_DEBUG_TYPE_POP_GROUP_KHR && id[1] == 3 &&
+         !strcmp(log, "group") && glGetDebugMessageLogKHR(5, 0, 0, type, 0, 0, 0, 0) == 1 &&
+         type[0] == GL_DEBUG_TYPE_ERROR_KHR && error_is(GL_INVALID_ENUM, "in the group");
+    idf[0] = 20;
+    idf[1] = 22;
+    glDebugMessageControlKHR(GL_DEBUG_SOURCE_APPLICATION_KHR, GL_DEBUG_TYPE_OTHER_KHR, GL_DONT_CARE, 2, idf, GL_FALSE);
+    for (k = 20; k < 24; k++) /* 21 and 23 come through; low severity never without asking */
+        glDebugMessageInsertKHR(GL_DEBUG_SOURCE_APPLICATION_KHR, GL_DEBUG_TYPE_OTHER_KHR, (GLuint)k,
+                                k == 23 ? GL_DEBUG_SEVERITY_LOW_KHR : GL_DEBUG_SEVERITY_MEDIUM_KHR, -1, "x");
+    ok = ok && glGetDebugMessageLogKHR(2, 0, 0, 0, id, 0, 0, 0) == 1 && id[0] == 21;
+    glDebugMessageControlKHR(GL_DONT_CARE, GL_DONT_CARE, GL_DONT_CARE, 0, 0, GL_TRUE);
+    for (k = 20; k < 24; k++)
+        glDebugMessageInsertKHR(GL_DEBUG_SOURCE_APPLICATION_KHR, GL_DEBUG_TYPE_OTHER_KHR, (GLuint)k,
+                                GL_DEBUG_SEVERITY_LOW_KHR, -1, "x");
+    ok = ok && glGetDebugMessageLogKHR(64, 0, 0, 0, 0, 0, 0, 0) == 4;
+    check(ok && error_is(GL_NO_ERROR, "filters"), "debug: groups, filters by kind and by number");
+
+    /* The limits: the log full, groups to the bottom and past it, texts too long */
+    for (k = 0; k < 70; k++)
+        glDebugMessageInsertKHR(GL_DEBUG_SOURCE_THIRD_PARTY_KHR, GL_DEBUG_TYPE_OTHER_KHR, (GLuint)k,
+                                GL_DEBUG_SEVERITY_HIGH_KHR, 1, "yy");
+    ok = get_int(GL_DEBUG_LOGGED_MESSAGES_KHR) == 64 && glGetDebugMessageLogKHR(1, 0, 0, 0, id, 0, 0, 0) == 1 &&
+         id[0] == 0 && glGetDebugMessageLogKHR(100, 0, 0, 0, 0, 0, 0, 0) == 63;
+    glDisable(GL_DEBUG_OUTPUT_KHR);
+    for (k = 1; k < 64; k++)
+        glPushDebugGroupKHR(GL_DEBUG_SOURCE_APPLICATION_KHR, (GLuint)k, -1, "g");
+    ok = ok && get_int(GL_DEBUG_GROUP_STACK_DEPTH_KHR) == 64 && error_is(GL_NO_ERROR, "63 groups");
+    glPushDebugGroupKHR(GL_DEBUG_SOURCE_APPLICATION_KHR, 64, -1, "g");
+    ok = error_is(GL_STACK_OVERFLOW_KHR, "a group too many") && ok;
+    for (k = 1; k < 64; k++)
+        glPopDebugGroupKHR();
+    ok = ok && error_is(GL_NO_ERROR, "popped");
+    glPopDebugGroupKHR();
+    ok = error_is(GL_STACK_UNDERFLOW_KHR, "no group left") && ok;
+    memset(big, 'b', sizeof(big) - 1);
+    glDebugMessageInsertKHR(GL_DEBUG_SOURCE_APPLICATION_KHR, GL_DEBUG_TYPE_OTHER_KHR, 1, GL_DEBUG_SEVERITY_HIGH_KHR, 256,
+                            big);
+    ok = error_is(GL_INVALID_VALUE, "a message too long") && ok;
+    glDebugMessageInsertKHR(GL_DEBUG_SOURCE_API_KHR, GL_DEBUG_TYPE_OTHER_KHR, 1, GL_DEBUG_SEVERITY_HIGH_KHR, -1, "x");
+    ok = error_is(GL_INVALID_ENUM, "the library's own source") && ok;
+    glDebugMessageControlKHR(GL_DONT_CARE, GL_DEBUG_TYPE_OTHER_KHR, GL_DONT_CARE, 2, idf, GL_FALSE);
+    ok = error_is(GL_INVALID_OPERATION, "numbers of any source") && ok;
+    glDebugMessageControlKHR(GL_DONT_CARE, GL_DONT_CARE, 0x77, 0, 0, GL_FALSE);
+    ok = error_is(GL_INVALID_ENUM, "no severity") && ok;
+    check(ok, "debug: the log full, 64 groups, errors");
+
+    /* Labels: a kind of object each */
+    glGenBuffers(1, &o[0]);
+    glBindBuffer(GL_ARRAY_BUFFER, o[0]);
+    o[1] = glCreateShader(GL_VERTEX_SHADER);
+    o[2] = glCreateProgram();
+    glGenTextures(1, &o[3]);
+    glBindTexture(GL_TEXTURE_2D, o[3]);
+    glGenRenderbuffers(1, &o[4]);
+    glBindRenderbuffer(GL_RENDERBUFFER, o[4]);
+    glGenFramebuffers(1, &o[5]);
+    glBindFramebuffer(GL_FRAMEBUFFER, o[5]);
+    glGenVertexArraysOES(1, &o[6]);
+    glBindVertexArrayOES(o[6]);
+    for (ok = 1, k = 0; k < 7; k++) {
+        ok = label_is(kinds[k], o[k], "") && ok;
+        sprintf(name, "object %d", k);
+        glObjectLabelKHR(kinds[k], o[k], -1, name);
+    }
+    for (k = 0; k < 7; k++) {
+        sprintf(name, "object %d", k);
+        ok = label_is(kinds[k], o[k], name) && ok;
+    }
+    glObjectLabelKHR(GL_BUFFER_KHR, o[0], 4, "vertices");
+    glGetObjectLabelKHR(GL_BUFFER_KHR, o[0], 3, &l, label);
+    ok = ok && label_is(GL_BUFFER_KHR, o[0], "vert") && l == 2 && !strcmp(label, "ve");
+    glObjectLabelKHR(GL_TEXTURE, o[3], 0, 0); /* none again */
+    ok = ok && label_is(GL_TEXTURE, o[3], "");
+    check(ok && error_is(GL_NO_ERROR, "labels"), "debug: labels on the seven kinds of object, cut, taken off");
+    two = aglCreateContextTags2(&err, OGLES2_CCT_BITMAP, (ULONG)bm, OGLES2_CCT_VSYNC, FALSE, OGLES2_CCT_SHARE_WITH,
+                                (ULONG)ctx, TAG_DONE);
+    ok = two != 0;
+    if (two) { /* shared objects' labels are the group's, the others the context's own */
+        aglMakeCurrent(two);
+        ok = label_is(GL_BUFFER_KHR, o[0], "vert") && label_is(GL_PROGRAM_KHR, o[2], "object 2");
+        glGenVertexArraysOES(1, &n);
+        glBindVertexArrayOES(n);
+        ok = ok && n == o[6] && label_is(GL_VERTEX_ARRAY_KHR, n, "");
+        glObjectLabelKHR(GL_VERTEX_ARRAY_KHR, n, -1, "two's");
+        ok = ok && label_is(GL_VERTEX_ARRAY_KHR, n, "two's") && error_is(GL_NO_ERROR, "the second context");
+        glObjectLabelKHR(GL_RENDERBUFFER, o[4], -1, "from two");
+        aglDestroyContext(two);
+        aglMakeCurrent(ctx);
+        ok = ok && label_is(GL_VERTEX_ARRAY_KHR, o[6], "object 6") && label_is(GL_RENDERBUFFER, o[4], "from two");
+    }
+    check(ok && error_is(GL_NO_ERROR, "shared labels"), "debug: labels in two contexts that share");
+    glDeleteBuffers(1, &o[0]);
+    glDeleteShader(o[1]);
+    glDeleteProgram(o[2]);
+    glDeleteRenderbuffers(1, &o[4]);
+    glDeleteFramebuffers(1, &o[5]);
+    glDeleteVertexArraysOES(1, &o[6]);
+    glObjectLabelKHR(GL_TEXTURE, o[3], -1, "kept to the end");
+    ok = 1;
+    for (k = 0; k < 7; k++)
+        if (k != 3) {
+            glObjectLabelKHR(kinds[k], o[k], -1, "x");
+            ok = error_is(GL_INVALID_VALUE, "a deleted object") && ok;
+        }
+    glGenBuffers(1, &n);
+    glBindBuffer(GL_ARRAY_BUFFER, n); /* the name again: a new object */
+    ok = ok && n == o[0] && label_is(GL_BUFFER_KHR, n, "");
+    glObjectLabelKHR(0x1234, 1, -1, "x");
+    ok = error_is(GL_INVALID_ENUM, "no kind of object") && ok;
+    glObjectLabelKHR(GL_BUFFER_KHR, n, -1, big);
+    ok = error_is(GL_INVALID_VALUE, "a label too long") && ok;
+    glObjectPtrLabelKHR(&i0, -1, "x");
+    ok = error_is(GL_INVALID_VALUE, "no sync object") && ok;
+    glGetPointervKHR(GL_VENDOR, &f);
+    ok = error_is(GL_INVALID_ENUM, "no pointer") && ok;
+    check(ok, "debug: labels gone with their objects, errors");
+    glEnable(GL_DEBUG_OUTPUT_KHR); /* left for the context's end: a log, a group, a filter, labels */
+    glPushDebugGroupKHR(GL_DEBUG_SOURCE_APPLICATION_KHR, 1, -1, "open");
+    glDebugMessageControlKHR(GL_DEBUG_SOURCE_APPLICATION_KHR, GL_DEBUG_TYPE_OTHER_KHR, GL_DONT_CARE, 2, idf, GL_FALSE);
+    aglDestroyContext(ctx);
+    after = AvailMem(MEMF_ANY);
+    sprintf(msg, "debug: the contexts' end returns the memory (%ld bytes less)", (long)before - (long)after);
+    check((long)before - (long)after < 512L << 10, msg);
+}
+
 int main(int argc, char **argv)
 {
     LONG t0 = ms();
@@ -884,6 +1127,8 @@ int main(int argc, char **argv)
     printf("m11_ext: %s", (const char *)OGLES2Base->lib_IdString);
     if (!only || !strcmp(only, "vao"))
         test_vao(bm);
+    if (!only || !strcmp(only, "debug"))
+        test_debug(bm);
     ctx = aglCreateContextTags2(&err, OGLES2_CCT_BITMAP, (ULONG)bm, OGLES2_CCT_VSYNC, FALSE, TAG_DONE);
     if (!ctx) {
         printf("aglCreateContext2 failed (%lu)\n", (unsigned long)err);

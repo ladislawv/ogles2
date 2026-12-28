@@ -96,7 +96,8 @@ static void set_cap(struct OGLES2Context *ctx, GLenum cap, int on)
     if (!ogles2_context_valid(ctx))
         return;
     if (!bit) {
-        ogles2_error(ctx, GL_INVALID_ENUM);
+        if (!ogles2_debug_cap(ctx, cap, on, 0)) /* KHR_debug's two */
+            ogles2_error(ctx, GL_INVALID_ENUM);
         return;
     }
     if (!(ctx->state.caps & bit) == !on)
@@ -121,9 +122,12 @@ void ogles2_glDisable(struct OGLES2Context *ctx, GLenum cap)
 GLboolean ogles2_glIsEnabled(struct OGLES2Context *ctx, GLenum cap)
 {
     ULONG bit = cap_bit(cap);
+    GLboolean dbg;
     if (!ogles2_context_valid(ctx))
         return GL_FALSE;
     if (!bit) {
+        if (ogles2_debug_cap(ctx, cap, -1, &dbg)) /* KHR_debug's two */
+            return dbg;
         ogles2_error(ctx, GL_INVALID_ENUM);
         return GL_FALSE;
     }
@@ -790,6 +794,14 @@ static int lookup(struct OGLES2Context *ctx, GLenum pname, struct value *v)
             v->kind = K_INT;
             v->n = 1;
             return 1;
+        }
+        {
+            BOOL boolean;
+            if (ogles2_debug_query(ctx, pname, &v->i[0], &boolean)) { /* KHR_debug */
+                v->kind = boolean ? K_BOOL : K_INT;
+                v->n = 1;
+                return 1;
+            }
         }
         return 0;
     }

@@ -125,6 +125,7 @@ static GLuint new_name(struct OGLES2Context *ctx, void *obj)
 static void free_shader(struct OGLES2Context *ctx, struct OGLES2Shader *s)
 {
     ctx->share->objects[s->name] = 0;
+    ogles2_label_forget(ctx, GL_SHADER_KHR, s->name);
     if (s->source)
         FreeVec(s->source);
     if (s->info_log)
@@ -197,6 +198,7 @@ static void free_program(struct OGLES2Context *ctx, struct OGLES2Program *p)
 {
     ogles2_vc4keys_free(ctx, p); /* probe V's summary of it */
     ctx->share->objects[p->name] = 0;
+    ogles2_label_forget(ctx, GL_PROGRAM_KHR, p->name);
     release_shader(ctx, p->vs);
     release_shader(ctx, p->fs);
     unlink_program(ctx, p);

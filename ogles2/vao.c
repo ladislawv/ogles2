@@ -129,6 +129,7 @@ void ogles2_glDeleteVertexArraysOES(struct OGLES2Context *ctx, GLsizei n, const 
     GLsizei k;
     if (!ogles2_context_valid(ctx))
         return;
+    ogles2_labels_forget(ctx, GL_VERTEX_ARRAY_KHR, n, arrays); /* KHR_debug's labels of the names */
     if (n < 0) {
         ogles2_error(ctx, GL_INVALID_VALUE);
         return;

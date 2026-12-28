@@ -2917,6 +2917,11 @@ Done, each with a part of the new test `tests/m11_ext` (package `m11-1`), for bo
   copy: the better way for a program that changes part of a static buffer. `TEST=map`: 6 checks.
 - **`GL_EXT_multi_draw_arrays` (2026-12-28):** `glMultiDrawArraysEXT`, `glMultiDrawElementsEXT` (`draw.c`): one draw after another, one call into the
   library. `TEST=multi`: 9 checks.
+- **`GL_KHR_debug` (2026-12-28):** `ogles2/debug_khr.c` as in ogles3: errors as messages, the program's own, groups, filters, the log or a
+  callback, labels. No query, sampler or sync objects here, so labels go on seven kinds of object. Costs nothing until a program uses it.
+  `TEST=debug`: 10 checks.
+- **A fault found by it, fixed:** `glIsRenderbuffer` said no in a context that shares objects and had made no framebuffer of its own yet (it asked
+  that context's own state). In ogles2 1.3.3 and in ogles3 1.1 too (`fbo.c`).
 
 **Step 8, the whole check on the Pi 4 card.** Step 0's list again and `m10-1`; dEQP-GLES2 whole with the PC compiling (about 80
 minutes; expected: §10's known cases); m2-5's pictures the same byte for byte; the SDL packages (m6-3, m6-4, m7-7, m7-8); `m1_soak`;

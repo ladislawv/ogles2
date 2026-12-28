@@ -88,6 +88,7 @@ struct OGLES2Share
     struct OGLES2Texture *spared[16]; /* texture.c: textures that keep earlier GPU copies */
     UBYTE nspared;
     struct OGLES2Buffer *orphans;     /* buffer.c: deleted buffers vertex array objects still use */
+    struct OGLES2Label *labels;       /* debug_khr.c: KHR_debug's object labels */
 };
 
 /* A GL context. Opaque to clients (struct OGLES2Context in the headers). */
@@ -632,6 +633,7 @@ struct OGLES2Context
     struct OGLES2Array *array;      /* the bound vertex array object's (vao.c), without one array0 */
     struct OGLES2Array array0[OGLES2_MAX_VERTEX_ATTRIBS];
     struct OGLES2VaoState *vao;     /* vao.c's, NULL until first used */
+    struct OGLES2Debug *dbg;        /* KHR_debug's state (debug_khr.c), NULL until first used */
     struct OGLES2Share *share;      /* the objects (alone in the group without OGLES2_CCT_SHARE_WITH) */
     struct OGLES2Context *share_next; /* the group's next member */
     struct OGLES2Program *program;  /* glUseProgram */
@@ -956,6 +958,14 @@ const void *ogles2_buffer_indices(struct OGLES2Context *ctx, ULONG offset, ULONG
 struct OGLES2Buffer *ogles2_buffer_element(struct OGLES2Context *ctx);
 void ogles2_buffer_set_element(struct OGLES2Context *ctx, struct OGLES2Buffer *b);
 void ogles2_buffer_release(struct OGLES2Context *ctx, struct OGLES2Buffer *b); /* a deleted one nothing uses: freed */
+/* debug_khr.c: KHR_debug */
+void ogles2_debug_error(struct OGLES2Context *ctx, GLenum error); /* every GL error, as a message */
+BOOL ogles2_debug_cap(struct OGLES2Context *ctx, GLenum cap, int on, GLboolean *state);
+BOOL ogles2_debug_query(struct OGLES2Context *ctx, GLenum pname, GLint *v, BOOL *boolean);
+void ogles2_debug_free(struct OGLES2Context *ctx); /* and the context's own objects' labels */
+void ogles2_labels_free(struct OGLES2Share *sh);
+void ogles2_label_forget(struct OGLES2Context *ctx, GLenum identifier, GLuint name); /* an object is gone */
+void ogles2_labels_forget(struct OGLES2Context *ctx, GLenum identifier, GLsizei n, const GLuint *names); /* glDelete*'s */
 /* vao.c: vertex array objects (OES_vertex_array_object) */
 void ogles2_vaos_free(struct OGLES2Context *ctx); /* before ogles2_buffers_free */
 GLuint ogles2_vao_bound(const struct OGLES2Context *ctx);

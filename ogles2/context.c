@@ -15,6 +15,8 @@
 
 void ogles2_error(struct OGLES2Context *ctx, GLenum error)
 {
+    if (ctx && ctx->dbg) /* KHR_debug: each error a message, the first kept or not */
+        ogles2_debug_error(ctx, error);
     if (ctx && ctx->error == GL_NO_ERROR)
         ctx->error = error;
 }
@@ -285,6 +287,7 @@ void ogles2_aglDestroyContext(struct OGLES2Context *ctx)
     ogles2_vaos_free(ctx);
     ogles2_buffers_free(ctx);
     ogles2_trace(ctx, "aglDestroyContext: buffers freed", -1, 0);
+    ogles2_debug_free(ctx);
     /* The modules freed the shared objects if it was the group's last
      * member (share.c), else only what is the context's own. A group with
      * other members stays, its semaphore with it. */
