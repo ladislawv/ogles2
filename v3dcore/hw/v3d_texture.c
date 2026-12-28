@@ -206,6 +206,14 @@ static v3d_u32 v3d_blocks(v3d_u32 texels, v3d_u32 block)
 int v3d_texture_alloc_blocks(V3DDevice* device, V3DTexture* tex, v3d_u16 width, v3d_u16 height,
                              v3d_u8 cpp, v3d_u8 block)
 {
+    return v3d_texture_alloc_blocks_wh(device, tex, width, height, cpp, block, block);
+}
+
+/* Level 0's layout into *tex, no memory: its bytes (without the 256 for the
+ * alignment). */
+static v3d_u32 v3d_texture_layout0(V3DTexture* tex, v3d_u16 width, v3d_u16 height, v3d_u8 cpp, v3d_u8 block,
+                                   v3d_u8 block_h)
+{
     v3d_u32 numComponents = cpp;
     v3d_u32 utile_w, utile_h, mb_width, mb_height;
     v3d_u32 padded_width, padded_height;
@@ -242,20 +250,18 @@ int v3d_texture_alloc_blocks(V3DDevice* device, V3DTexture* tex, v3d_u16 width, 
         /* The decision lives in v3d_texture_level_layout so the mip chain
          * runs the identical code rather than a second copy of it. */
         v3d_u32 ub_pad = 0;
-        v3d_texture_level_layout(v3d_blocks((v3d_u32)width, block), v3d_blocks((v3d_u32)height, block),
+        v3d_texture_level_layout(v3d_blocks((v3d_u32)width, block), v3d_blocks((v3d_u32)height, block_h),
                                  utile_w, utile_h, &format, &padded_width, &padded_height, &ub_pad);
         tex->ub_pad = (v3d_u8)ub_pad;
     }
 
     tex->tiling_format = (v3d_u8)format;
 
-    if (v3d_mem_alloc(device, &tex->texture_mem, padded_width * padded_height * numComponents + 256) < 0)
-        return -1;
-
     tex->width = width;
     tex->height = height;
     tex->cpp = cpp;
     tex->block = block;
+    tex->block_h = block_h != block ? block_h : 0;
     tex->format = V3D_SRCFMT_RGBA8;
     tex->min_filter = V3D_TEXFILTER_NEAREST;
     tex->mag_filter = V3D_TEXFILTER_NEAREST;
@@ -276,58 +282,41 @@ int v3d_texture_alloc_blocks(V3DDevice* device, V3DTexture* tex, v3d_u16 width, 
     tex->levels[0].tiling_format = (v3d_u8)format;
     tex->levels[0].ub_pad = tex->ub_pad;
 
-    return 0;
+    return padded_width * padded_height * numComponents;
 }
 
-/*
- * Builds the full mip-chain layout for a texture that already holds level 0,
- * reallocating and carrying level 0's existing bytes across.
- *
- * Layout is MESA's v3d_setup_slices, which is not the obvious one and is worth
- * stating plainly because both surprises are silent if you get them wrong:
- *
- *   1. Levels are packed SMALLEST FIRST. The loop runs downward from the last
- *      level accumulating an offset, so level 0 lands at the HIGHEST offset,
- *      and afterwards every level shifts up so level 0's OFFSET is 4K-aligned
- *      (relative to the 256-aligned base; the hardware wants that for UIF XOR).
- *   2. From level 2 down, dimensions come from the POWER-OF-TWO-PADDED base,
- *      not from minifying the real one. MESA's v3d_get_dimension_mpad exists
- *      solely for this. The two can disagree for a non-power-of-two size: at
- *      width 12, level 1 is 6, so the padded base is 16 and level 2 is 4 --
- *      not 12 >> 2 = 3.
- *
- * Promotion is a memcpy because level 0's layout does not depend on whether a
- * chain follows it -- same tiling, padded dimensions, stride and size, only
- * the offset moves.
- *
- * Returns 0 on success, -1 if the new allocation fails; the texture is then
- * left exactly as it was (tex->texture_mem and tex->levels[] restored), so the
- * caller can carry on unmipped.
- */
-int v3d_texture_alloc_mipchain(V3DDevice* device, V3DTexture* tex, v3d_u8 want_levels)
+int v3d_texture_alloc_blocks_wh(V3DDevice* device, V3DTexture* tex, v3d_u16 width, v3d_u16 height,
+                                v3d_u8 cpp, v3d_u8 block, v3d_u8 block_h)
+{
+    v3d_u32 size = v3d_texture_layout0(tex, width, height, cpp, block, block_h);
+    return v3d_mem_alloc(device, &tex->texture_mem, size + 256) < 0 ? -1 : 0;
+}
+
+/* The layout of `want_levels` levels (2 or more) into tex->levels, from
+ * level 0's (v3d_texture_layout0): see v3d_texture_alloc_mipchain. Its
+ * bytes, without the 256 for the alignment. */
+static v3d_u32 v3d_texture_layout_chain(V3DTexture* tex, v3d_u8 want_levels)
 {
     v3d_u32 numComponents = tex->cpp ? tex->cpp : 4; /* ogles2: was 4 */
     v3d_u32 utile_w = v3d_utile_width((int)numComponents);
     v3d_u32 utile_h = v3d_utile_height((int)numComponents);
     v3d_u32 mb_height = utile_h * 2;
     v3d_u32 pot_w, pot_h, offset = 0, total, pad;
-    v3d_mem old_mem;
-    v3d_u32 level0_size;
     int i;
-    /* The layout loop below rewrites levels[] before the allocation, so a
-     * failed allocation must put the old table back. */
-    v3d_u8 saved_levels[sizeof(tex->levels)];
 
-    if (want_levels <= 1) return 0;
-    if (want_levels > V3D_MAX_MIP_LEVELS) want_levels = V3D_MAX_MIP_LEVELS;
-    if (tex->num_levels >= want_levels) return 0;  /* already big enough */
+    /* pot_* per MESA's v3d_get_dimension_mpad(dim, 1, block): the level-1
+     * dimension in blocks, to the next power of two, back in texels,
+     * doubled back to level-0 scale. The block size counts (Mesa: "through
+     * testing it was found that the block dimension should be used"): the
+     * same as the texels' power of two for blocks of 1, 4 and 8, not for
+     * ASTC's 5, 6, 10 and 12 (ogles3: levels 2 on of a 130x124 ASTC 5x4
+     * texture read the error colour, 2026-11-17). */
+    {
+        v3d_u32 bw = tex->block ? tex->block : 1, bh = tex->block_h ? tex->block_h : bw;
+        pot_w = bw * v3d_next_pot(v3d_blocks(v3d_minify((v3d_u32)tex->width, 1), bw)) * 2;
+        pot_h = bh * v3d_next_pot(v3d_blocks(v3d_minify((v3d_u32)tex->height, 1), bh)) * 2;
+    }
 
-    /* pot_* per MESA's v3d_get_dimension_mpad(dim, 1): next power of two of
-     * the level-1 dimension, doubled back to level-0 scale. */
-    pot_w = v3d_next_pot(v3d_minify((v3d_u32)tex->width, 1)) * 2;
-    pot_h = v3d_next_pot(v3d_minify((v3d_u32)tex->height, 1)) * 2;
-
-    memcpy(saved_levels, tex->levels, sizeof(tex->levels));
     for (i = (int)want_levels - 1; i >= 0; i--)
     {
         v3d_u32 lw = (i < 2) ? v3d_minify((v3d_u32)tex->width, (v3d_u32)i)
@@ -339,7 +328,7 @@ int v3d_texture_alloc_mipchain(V3DDevice* device, V3DTexture* tex, v3d_u8 want_l
 
         /* ogles2: a block-compressed level is laid out as its blocks */
         lw = v3d_blocks(lw, tex->block);
-        lh = v3d_blocks(lh, tex->block);
+        lh = v3d_blocks(lh, tex->block_h ? tex->block_h : tex->block);
         v3d_texture_level_layout(lw, lh, utile_w, utile_h, &fmt, &pw, &ph, &ubp);
 
         sz = ph * pw * numComponents;
@@ -369,6 +358,80 @@ int v3d_texture_alloc_mipchain(V3DDevice* device, V3DTexture* tex, v3d_u8 want_l
         for (i = 0; i < (int)want_levels; i++)
             tex->levels[i].offset += pad;
     }
+    return total;
+}
+
+/* The chain's scalar fields: `levels` levels, the first fields level 0's. */
+static void v3d_texture_chain_fields(V3DTexture* tex, v3d_u8 levels)
+{
+    tex->num_levels = levels;
+    tex->mipmap_count = (v3d_u8)(levels - 1);
+    tex->dirty = 1;
+
+    /* Keep the scalar layout fields describing level 0. The loop above
+     * recomputed levels[0] from (tex->width, tex->height) -- the same inputs
+     * v3d_texture_alloc used -- so these already agree, but the shader state's
+     * level_0_is_strictly_uif/level_0_xor_enable/level_0_ubpad bits read the
+     * scalars while the uploads read levels[]. Writing them back makes that
+     * agreement enforced rather than merely true. */
+    tex->tiling_format = (enum v3d_memory_format)tex->levels[0].tiling_format;
+    tex->ub_pad        = tex->levels[0].ub_pad;
+}
+
+/* ogles3: see v3d_texture.h. */
+v3d_u32 v3d_texture_layout_blocks_wh(V3DTexture* tex, v3d_u16 width, v3d_u16 height, v3d_u8 cpp, v3d_u8 block,
+                                     v3d_u8 block_h, v3d_u8 levels)
+{
+    v3d_u32 size = v3d_texture_layout0(tex, width, height, cpp, block, block_h);
+    if (levels > V3D_MAX_MIP_LEVELS)
+        levels = V3D_MAX_MIP_LEVELS;
+    if (levels > 1) {
+        size = v3d_texture_layout_chain(tex, levels);
+        v3d_texture_chain_fields(tex, levels);
+    }
+    return size;
+}
+
+/*
+ * Builds the full mip-chain layout for a texture that already holds level 0,
+ * reallocating and carrying level 0's existing bytes across.
+ *
+ * Layout is MESA's v3d_setup_slices, which is not the obvious one and is worth
+ * stating plainly because both surprises are silent if you get them wrong:
+ *
+ *   1. Levels are packed SMALLEST FIRST. The loop runs downward from the last
+ *      level accumulating an offset, so level 0 lands at the HIGHEST offset,
+ *      and afterwards every level shifts up so level 0's OFFSET is 4K-aligned
+ *      (relative to the 256-aligned base; the hardware wants that for UIF XOR).
+ *   2. From level 2 down, dimensions come from the POWER-OF-TWO-PADDED base,
+ *      not from minifying the real one. MESA's v3d_get_dimension_mpad exists
+ *      solely for this. The two can disagree for a non-power-of-two size: at
+ *      width 12, level 1 is 6, so the padded base is 16 and level 2 is 4 --
+ *      not 12 >> 2 = 3.
+ *
+ * Promotion is a memcpy because level 0's layout does not depend on whether a
+ * chain follows it -- same tiling, padded dimensions, stride and size, only
+ * the offset moves.
+ *
+ * Returns 0 on success, -1 if the new allocation fails; the texture is then
+ * left exactly as it was (tex->texture_mem and tex->levels[] restored), so the
+ * caller can carry on unmipped.
+ */
+int v3d_texture_alloc_mipchain(V3DDevice* device, V3DTexture* tex, v3d_u8 want_levels)
+{
+    v3d_u32 total;
+    v3d_mem old_mem;
+    v3d_u32 level0_size;
+    /* The layout loop below rewrites levels[] before the allocation, so a
+     * failed allocation must put the old table back. */
+    v3d_u8 saved_levels[sizeof(tex->levels)];
+
+    if (want_levels <= 1) return 0;
+    if (want_levels > V3D_MAX_MIP_LEVELS) want_levels = V3D_MAX_MIP_LEVELS;
+    if (tex->num_levels >= want_levels) return 0;  /* already big enough */
+
+    memcpy(saved_levels, tex->levels, sizeof(tex->levels));
+    total = v3d_texture_layout_chain(tex, want_levels);
 
     level0_size = (v3d_u32)tex->levels[0].padded_h * tex->levels[0].stride;
 
@@ -398,18 +461,7 @@ int v3d_texture_alloc_mipchain(V3DDevice* device, V3DTexture* tex, v3d_u8 want_l
     if (v3d_texture_park_mem(device, &old_mem) < 0)
         v3d_mem_free(device, &old_mem);
 
-    tex->num_levels = want_levels;
-    tex->mipmap_count = (v3d_u8)(want_levels - 1);
-    tex->dirty = 1;
-
-    /* Keep the scalar layout fields describing level 0. The loop above
-     * recomputed levels[0] from (tex->width, tex->height) -- the same inputs
-     * v3d_texture_alloc used -- so these already agree, but the shader state's
-     * level_0_is_strictly_uif/level_0_xor_enable/level_0_ubpad bits read the
-     * scalars while the uploads read levels[]. Writing them back makes that
-     * agreement enforced rather than merely true. */
-    tex->tiling_format = (enum v3d_memory_format)tex->levels[0].tiling_format;
-    tex->ub_pad        = tex->levels[0].ub_pad;
+    v3d_texture_chain_fields(tex, want_levels);
 
     return 0;
 }

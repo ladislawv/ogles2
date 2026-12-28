@@ -2793,6 +2793,22 @@ improvements), so they are taken over nearly whole, without the parts for 3D tex
 - A texture changed after a draw used it takes an earlier GPU copy back. Last, and only if it stays small here.
 - Check: m2-4, m2-5, m5-1, m6-6, m7-4, m7-5, `m10-1`; dEQP's `texture` and `fbo` groups.
 
+Done, each with its figures on the Pi 4 card:
+
+- **Boxes a block at a time, both ways, done (2026-12-28).** `v3d_hw.c` is ogles3's (`v3d_move_blocks`; at its first use it compares itself with
+  the general path and is left out if they differ). `apibench`, us: a 61x61 box RGBA8 173 -> 35, RGB565 141 -> 45, depth 24/8 186 -> 50;
+  `glReadPixels` of 640x480 5,490 -> 3,780, read again without a new frame 428 -> 81; mipmaps made by the CPU 30 to 50 % less; S3TC from
+  512x512 up about half, before the next item. Slower: a 60x60 box of S3TC blocks at an odd place, 4.2 -> 5.9 us (BC1), 5.4 -> 8.1 (BC3):
+  rare, left so. Storing a block one utile after the other instead of a row of both was tried for it: no better, and RGBA8 a quarter
+  slower.
+- **One block of memory for a texture, done (2026-12-28).** The levels, and the 64 bytes of its records, in one block that is cleared only when
+  a level is not stored (blank, or outside the chain): `v3d_texture.c`'s layout without memory
+  (`v3d_texture_layout_blocks_wh`), `copy_memory` in `v3d/texture_v3d.c`. The first draw with a new texture, with the item before
+  (`texfirst`, us): BC1 512x512 697 -> 204, 1024x1024 2,950 -> 750; BC3 1,480 -> 427 and 5,700 -> 1,320; RGBA8 2,360 -> 990 and 6,470 ->
+  2,500; the smaller ones about half. Draws as before (three runs of `drawbench`, both orders). `m10-1`'s texture part leaves levels blank now and
+  fills the free memory with a pattern before each texture; a library that never clears fails it.
+- Both: m2-4, m5-1, m6-6, m6-8, m7-4, m7-5 and m10-1 pass, m2-5's pictures are identical.
+
 **Step 5, the Pi 3's own paths (written here, run in step 9).**
 1. **4x MSAA in parts.** `struct vc4_target` gets a full-resolution colour buffer beside `zs_full`'s: `VC4_TILE_FULL_RES` (16 KB) a
    tile, 4.7 MB at 640x480, allocated at the first frame that is split; a load and a store of its own with depth off

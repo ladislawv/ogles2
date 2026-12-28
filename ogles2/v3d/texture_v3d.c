@@ -33,7 +33,7 @@
 typedef char ogles2_rec_fits[sizeof(v3d_texture_shader_state) <= 32 && sizeof(v3d_sampler_state) <= 32 ? 1 : -1];
 
 /* No job uses the GPU copy any more (before_change renamed it or rendered
- * the job): the copy and the records' block. */
+ * the job): the copy, the records with it. */
 void ogles2_v3d_tex_free(struct OGLES2Texture *t)
 {
     if (t->gpu) {
@@ -42,8 +42,7 @@ void ogles2_v3d_tex_free(struct OGLES2Texture *t)
         FreeVec(t->gpu);
         t->gpu = 0;
     }
-    if (t->rec.hostptr)
-        ogles2_mem_free(&t->rec);
+    t->rec = 0;
     t->st_own = FALSE;
 }
 
@@ -343,28 +342,40 @@ void ogles2_v3d_tex_store(struct OGLES2Texture *t, int k, int l, const UBYTE *sr
     FreeVec(packed);
 }
 
-/* A cube map's memory: six of the 2D layout v3d_texture_alloc(_mipchain)
+/* The GPU copy's one block, `size` bytes for its levels (from hostptr
+ * aligned up to 256) and 256 more: that alignment's (hostptr is on 64, so 192
+ * at most) and, last, the records' 64 (rec). One block a texture: exec walks
+ * its whole free list for each AllocMem from the top (MEMF_REVERSE) and each
+ * FreeMem up there, 0.9 ms with 10,000 free pieces (ogles3; there were three
+ * and a free: level 0, the chain, the records). `clear`: some of the levels'
+ * texels are not stored (ogles2_v3d_tex_upload). */
+static BOOL copy_memory(struct OGLES2Texture *t, ULONG size, BOOL clear)
+{
+    v3d_mem *m = &t->gpu->texture_mem;
+    if ((clear ? ogles2_mem_alloc(m, size + 256) : ogles2_mem_alloc_dirty(m, size + 256)) < 0)
+        return FALSE;
+    t->rec = (UBYTE *)V3D_ALIGN_UP((v3d_uintptr)m->hostptr, 256) + size;
+    return TRUE;
+}
+
+/* A cube map's memory: six of the 2D layout v3d_texture_layout_blocks_wh
  * made, `face_stride` apart (Mesa: the tree's end aligned to 64 bytes; a
  * page here, so each face's level 0 keeps the alignment UIF XOR needs). */
-static BOOL cube_memory(struct OGLES2Texture *t)
+static BOOL cube_memory(struct OGLES2Texture *t, BOOL clear)
 {
     V3DTexture *g = t->gpu;
-    v3d_mem m;
     ULONG tree = g->levels[0].offset + (ULONG)g->levels[0].padded_h * g->levels[0].stride;
     t->face_stride = (tree + 4095) & ~4095UL;
-    if (ogles2_mem_alloc(&m, t->face_stride * 6 + 256) < 0)
-        return FALSE;
-    ogles2_mem_free(&g->texture_mem);
-    g->texture_mem = m;
-    return TRUE;
+    return copy_memory(t, t->face_stride * 6, clear);
 }
 
 /* (Re)creates the GPU texture for the levels given and uploads them (the
  * front end read back what the GPU drew first). */
 BOOL ogles2_v3d_tex_upload(struct OGLES2Texture *t)
 {
-    V3DDevice *dev = ogles2_device();
     const struct OGLES2Face *f0 = &t->f[0];
+    BOOL clear = FALSE;
+    ULONG size;
     int l, k, n = 1;
     ogles2_v3d_tex_free(t);
     if (!base_ok(t))
@@ -375,19 +386,15 @@ BOOL ogles2_v3d_tex_upload(struct OGLES2Texture *t)
     if (!(t->gpu = AllocVec(sizeof(*t->gpu), MEMF_ANY | MEMF_CLEAR)))
         return FALSE;
     storage_of(t);
-    if (v3d_texture_alloc_blocks(dev, t->gpu, f0->w[0], f0->h[0], t->cpp,
-                                 level_class(f0, 0) == CLASS_BLOCKS ? 4 : 1) < 0 ||
-        (n > 1 && v3d_texture_alloc_mipchain(dev, t->gpu, (v3d_u8)n) < 0)) {
-        ogles2_v3d_tex_free(t);
-        return FALSE;
-    }
-    /* Growing the chain parks the level-0 block it replaces on v3dcore's
-     * park list for PiStorm3D's mid-frame renaming. Here nothing can use it
-     * (the job that last drew with this texture was rendered before the
-     * change, before_change), and ogles2 is the list's only user: free it. */
-    if (n > 1)
-        v3d_texture_drain_parked_all(dev);
-    if (faces(t) > 1 && !cube_memory(t)) {
+    k = level_class(f0, 0) == CLASS_BLOCKS ? 4 : 1;
+    size = v3d_texture_layout_blocks_wh(t->gpu, f0->w[0], f0->h[0], t->cpp, (v3d_u8)k, (v3d_u8)k, (v3d_u8)n);
+    /* Zeros only where a level is not stored below (a blank one, or one that
+     * does not fit the chain): the loop's condition. */
+    for (k = 0; k < faces(t) && !clear; k++)
+        for (l = 0; l < n; l++)
+            if ((l && !consistent(&t->f[k], l)) || (t->f[k].blank & (1UL << l)))
+                clear = TRUE;
+    if (!(faces(t) > 1 ? cube_memory(t, clear) : copy_memory(t, size, clear))) {
         ogles2_v3d_tex_free(t);
         return FALSE;
     }
@@ -399,7 +406,7 @@ BOOL ogles2_v3d_tex_upload(struct OGLES2Texture *t)
             ogles2_log("texture: v3dcore's direct UIF store differed from its general one: not used");
         }
     }
-    /* A blank level is in the new copy already: its memory starts cleared
+    /* A blank level is in the new copy already: its memory is cleared then
      * (SDL's testrendercopyex makes a render target a frame: 1.2 MB of
      * zeros stored at 640x480). */
     for (k = 0; k < faces(t); k++)
@@ -440,10 +447,7 @@ BOOL ogles2_v3d_tex_rename(struct OGLES2Context *user, struct OGLES2Texture *t)
         ogles2_v3d_mem_free_after(user, &t->gpu->texture_mem);
     FreeVec(t->gpu);
     t->gpu = 0;
-    if (t->rec.hostptr) { /* the job's draws read their records there too */
-        ogles2_v3d_mem_free_after(user, &t->rec);
-        memset(&t->rec, 0, sizeof(t->rec));
-    }
+    t->rec = 0; /* the job's draws read their records there: in the same block */
     t->st_own = FALSE;
     return TRUE;
 }
@@ -627,13 +631,13 @@ BOOL ogles2_texture_state(struct OGLES2Context *ctx, int unit, int kind, ULONG *
      * the records it holds (the last job that drew with the texture): then
      * into this job's state buffer, as before. */
     own = !t->used_serial || !ogles2_job_uses(ctx, t->used_serial);
-    if (own && !t->rec.hostptr && ogles2_mem_alloc(&t->rec, 64) < 0)
+    if (!t->rec)
         own = FALSE;
     t->used_serial = ctx->job_serial;
     g = t->gpu;
 
     if (own)
-        tsr = (v3d_texture_shader_state *)t->rec.hostptr;
+        tsr = (v3d_texture_shader_state *)t->rec;
     else if (!(tsr = claim32(v, sizeof(*tsr))))
         return FALSE;
     memset(tsr, 0, sizeof(*tsr));
@@ -670,7 +674,7 @@ BOOL ogles2_texture_state(struct OGLES2Context *ctx, int unit, int kind, ULONG *
     *tex_state = (ULONG)tsr;
 
     if (own)
-        ss = (v3d_sampler_state *)((UBYTE *)t->rec.hostptr + 32);
+        ss = (v3d_sampler_state *)(t->rec + 32);
     else if (!(ss = claim32(v, sizeof(*ss))))
         return FALSE;
     memset(ss, 0, sizeof(*ss));

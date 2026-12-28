@@ -822,9 +822,24 @@ static int box_given(struct mtex *m, int l, int x, int y, int w, int h, int whol
     return 1;
 }
 
+/* The memory the library takes next holds garbage: the levels it does not
+ * clear or write show it */
+static void dirty_memory(void)
+{
+    APTR b[128];
+    int i;
+    for (i = 0; i < 128; i++)
+        if ((b[i] = AllocMem(32768, MEMF_FAST | MEMF_REVERSE)))
+            memset(b[i], 0xA5, 32768);
+    for (i = 0; i < 128; i++)
+        if (b[i])
+            FreeMem(b[i], 32768);
+}
+
 static void tmake(struct mtex *m)
 {
-    int l;
+    int l, i;
+    dirty_memory();
     memset(m, 0, sizeof(*m));
     m->f = &tf[rnd(NTF)];
     m->w[0] = rnd(4) ? 1 + (int)rnd(100) : 1 << rnd(7);
@@ -842,10 +857,15 @@ static void tmake(struct mtex *m)
     for (l = 0; l < m->levels; l++) {
         m->px[l] = calloc((size_t)m->w[l] * m->h[l] * 4 + 4, 1);
         glTexImage2D(GL_TEXTURE_2D, l, (GLint)m->f->f, m->w[l], m->h[l], 0, m->f->f, m->f->t, 0);
+        m->known[l] = 1;
+        if (!rnd(4)) { /* left so: black, alpha 1 where the format has none */
+            for (i = 0; i < m->w[l] * m->h[l] && !m->f->bits[3]; i++)
+                m->px[l][i * 4 + 3] = 255;
+            continue;
+        }
         box_given(m, l, 0, 0, m->w[l], m->h[l] > 60 ? 60 : m->h[l], 0);
         if (m->h[l] > 60)
             box_given(m, l, 0, 60, m->w[l], m->h[l] - 60, 0);
-        m->known[l] = 1;
     }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL_SGIS, m->levels - 1);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);

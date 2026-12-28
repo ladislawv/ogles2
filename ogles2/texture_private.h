@@ -63,8 +63,8 @@ struct OGLES2Texture
     ULONG st_tex, st_smp;
     struct OGLES2Context *st_ctx;   /* whose job's state buffer they are in (not st_own) */
     BOOL st_own;                    /* they are in rec */
-    v3d_mem rec;                    /* 64 bytes: texture state at 0, sampler state at 32; goes
-                                     * with the GPU copy (freed, or deferred when renamed) */
+    UBYTE *rec;                     /* 64 bytes: texture state at 0, sampler state at 32; at the
+                                     * end of the GPU copy's block (copy_memory), gone with it */
     /* GLES 2.0 4.4.3: deleting a texture detaches it from the deleting
      * context's bound framebuffer only; attached to another, it lives on
      * without its name (orphan) until the last attachment goes. */
