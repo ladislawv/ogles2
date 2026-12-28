@@ -57,6 +57,7 @@ void ogles2_state_init(struct OGLES2Context *ctx)
     s->polygon_offset_factor = s->polygon_offset_units = 0.0f;
     s->sample_coverage_value = 1.0f;
     s->sample_coverage_invert = GL_FALSE;
+    ctx->array = ctx->array0;
     for (i = 0; i < OGLES2_MAX_VERTEX_ATTRIBS; i++) {
         s->attrib[i][0] = s->attrib[i][1] = s->attrib[i][2] = 0.0f;
         s->attrib[i][3] = 1.0f;
@@ -775,6 +776,9 @@ static int lookup(struct OGLES2Context *ctx, GLenum pname, struct value *v)
         return 1;
     case GL_STENCIL_CLEAR_VALUE:
         v->kind = K_INT; v->n = 1; v->i[0] = s->clear_stencil;
+        return 1;
+    case GL_VERTEX_ARRAY_BINDING_OES:
+        v->kind = K_INT; v->n = 1; v->i[0] = (GLint)ogles2_vao_bound(ctx);
         return 1;
     case GL_CURRENT_PROGRAM:
         v->kind = K_INT; v->n = 1; v->i[0] = ctx->program ? (GLint)ctx->program->name : 0;

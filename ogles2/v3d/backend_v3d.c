@@ -17,7 +17,7 @@
 #include "v3d_device.h"
 
 static const struct OGLES2Caps caps = {
-    /* the 33 extensions of release 1.3 */
+    /* the 33 extensions of release 1.3, and those since */
     "GL_OES_element_index_uint GL_OES_compressed_ETC1_RGB8_texture GL_EXT_texture_format_BGRA8888 "
     "GL_OES_mapbuffer GL_EXT_blend_minmax GL_OES_draw_elements_base_vertex "
     "GL_OES_rgb8_rgba8 GL_OES_packed_depth_stencil GL_OES_fbo_render_mipmap "
@@ -29,7 +29,7 @@ static const struct OGLES2Caps caps = {
     "GL_EXT_debug_marker GL_EXT_texture_compression_dxt1 GL_EXT_texture_compression_s3tc "
     "GL_ANGLE_texture_compression_dxt3 GL_ANGLE_texture_compression_dxt5 GL_EXT_clip_control "
     "GL_EXT_draw_buffers GL_NV_fbo_color_attachments GL_OES_required_internalformat "
-    "GL_EXT_color_buffer_half_float",
+    "GL_EXT_color_buffer_half_float GL_OES_vertex_array_object",
     4096,  /* textures */
     4096,  /* V3D_MAX_FRAMEBUFFER_SIZE on 4.2 */
     4,     /* draw buffers (EXT_draw_buffers, M7 step 5) */

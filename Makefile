@@ -48,7 +48,7 @@ LIB_SRC   := ogles2/library.c ogles2/log.c ogles2/context.c ogles2/device.c ogle
              ogles2/state.c ogles2/display.c ogles2/job.c ogles2/frame.c ogles2/program.c \
              ogles2/draw.c ogles2/v3dp.c ogles2/blake3.c ogles2/texture.c \
              ogles2/buffer.c ogles2/convert.c ogles2/texels.c ogles2/compiler.c ogles2/etc1.c ogles2/fbo.c ogles2/copy.c ogles2/share.c \
-             ogles2/debug.c ogles2/vc4keys.c ogles2/v3d/backend_v3d.c ogles2/v3d/job_v3d.c ogles2/v3d/draw_v3d.c ogles2/v3d/texture_v3d.c ogles2/v3d/fbo_v3d.c ogles2/v3d/device_v3d.c ogles2/v3d/v3dp_v3d.c ogles2/v3d/program_v3d.c \
+             ogles2/debug.c ogles2/vao.c ogles2/vc4keys.c ogles2/v3d/backend_v3d.c ogles2/v3d/job_v3d.c ogles2/v3d/draw_v3d.c ogles2/v3d/texture_v3d.c ogles2/v3d/fbo_v3d.c ogles2/v3d/device_v3d.c ogles2/v3d/v3dp_v3d.c ogles2/v3d/program_v3d.c \
              ogles2/vc4/backend_vc4.c ogles2/vc4/key_vc4.c ogles2/vc4/program_vc4.c ogles2/vc4/job_vc4.c \
              ogles2/vc4/draw_vc4.c ogles2/vc4/texture_vc4.c ogles2/vc4/fbo_vc4.c ogles2/vc4/drawkey_vc4.c ogles2/vc4/s3tc.c
 # Library files that use v3dcore directly
@@ -65,7 +65,7 @@ CLIENT_OBJ := $(patsubst %.c,$(B)/obj/%.o,$(CLIENT_SRC)) $(B)/obj/client/lvo.o \
 .PHONY: all gen clean vbcc
 all: $(B)/fpcheck.ok $(B)/libv3dcore.a $(B)/libvc4core.a $(B)/ogles2.library $(B)/libogles2.a $(B)/tests/abi_layout $(B)/tests/smoke \
      $(B)/tests/abi_probe $(B)/tests/m1_clear $(B)/tests/m1_probe $(B)/tests/m1_draw $(B)/tests/m1_hwprobe $(B)/tests/m1_soak $(B)/tests/m2_link $(B)/tests/m2_texture $(B)/tests/m2_elements $(B)/tests/m2_buffers $(B)/tests/m4_stress $(B)/tests/m4_depth $(B)/tests/m4_setbitmap $(B)/tests/gears_gles2 $(B)/tests/cachetime $(B)/tests/emuspeed $(B)/tests/m5_fbo \
-     $(B)/tests/rtt_churn $(B)/tests/m6_share $(B)/tests/m6_tasks $(B)/tests/m6_ext $(B)/tests/m6_tfu $(B)/tests/m6_flip $(B)/tests/m6_fliptime $(B)/tests/m6_vsync $(B)/tests/m6_msaa $(B)/tests/m7_points $(B)/tests/m7_s3tc $(B)/tests/m7_clip $(B)/tests/m7_mrt $(B)/tests/m7_half $(B)/tests/m7_copy $(B)/tests/m7_cache $(B)/tests/m8_queue $(B)/tests/m9_tilestate $(B)/tests/m10_change $(B)/cmd/OGLES2Log $(B)/amictl/amictld $(B)/amictl/v3dglslc-remote $(B)/amictl/netwatch
+     $(B)/tests/rtt_churn $(B)/tests/m6_share $(B)/tests/m6_tasks $(B)/tests/m6_ext $(B)/tests/m6_tfu $(B)/tests/m6_flip $(B)/tests/m6_fliptime $(B)/tests/m6_vsync $(B)/tests/m6_msaa $(B)/tests/m7_points $(B)/tests/m7_s3tc $(B)/tests/m7_clip $(B)/tests/m7_mrt $(B)/tests/m7_half $(B)/tests/m7_copy $(B)/tests/m7_cache $(B)/tests/m8_queue $(B)/tests/m9_tilestate $(B)/tests/m10_change $(B)/tests/m11_ext $(B)/cmd/OGLES2Log $(B)/amictl/amictld $(B)/amictl/v3dglslc-remote $(B)/amictl/netwatch
 
 # ---- generated code (plan section 6.6). Re-run when the inputs or the set of
 # implemented ogles2_* functions change.
@@ -254,6 +254,9 @@ $(B)/tests/m9_tilestate: tests/m9_tilestate/m9_tilestate.c tests/common/smooth_s
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(INC) $< -L$(B) -logles2 -o $@
 $(B)/tests/m10_change: tests/m10_change/m10_change.c $(B)/libogles2.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(INC) $< -L$(B) -logles2 -o $@
+$(B)/tests/m11_ext: tests/m11_ext/m11_ext.c $(B)/libogles2.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(INC) $< -L$(B) -logles2 -o $@
 $(B)/tests/rtt_churn: tests/perf/rtt_churn.c tests/perf/perf_gears.h tests/perf/perf_target.h $(B)/libogles2.a

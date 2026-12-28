@@ -66,6 +66,7 @@ struct OGLES2Buffer
     ULONG uid;               /* the buffer's own: no other, deleted or not, has it */
     ULONG whole_serial, *block_serial; /* the data's changes by block (ogles2_internal.h, OGLES2_BLOCK_SHIFT) */
     BOOL mapped;             /* OES_mapbuffer: glMapBufferOES handed out the shadow */
+    BOOL deleted;            /* its name is gone, a vertex array object still uses it: in the group's orphans */
     BOOL bound_once;         /* a buffer object exists once bound (GLES 2.0 2.9) */
     struct gpu_copy copy[OGLES2_BUFFER_COPIES];
     /* The usage glBufferData gave (GL_BUFFER_USAGE); `usage` is how draws
@@ -76,6 +77,7 @@ struct OGLES2Buffer
     GLenum usage_given;
     BOOL acting;
     ULONG act_job, busy_job, busy_times;
+    struct OGLES2Buffer *next_orphan; /* deleted: the group's next */
 };
 
 struct OGLES2BufState
@@ -92,7 +94,8 @@ _Static_assert(offsetof(struct OGLES2Buffer, name) == offsetof(struct OGLES2Buff
                offsetof(struct OGLES2Buffer, uid) == offsetof(struct OGLES2BufferHead, uid) &&
                offsetof(struct OGLES2Buffer, whole_serial) == offsetof(struct OGLES2BufferHead, whole_serial) &&
                offsetof(struct OGLES2Buffer, block_serial) == offsetof(struct OGLES2BufferHead, block_serial) &&
-               offsetof(struct OGLES2Buffer, mapped) == offsetof(struct OGLES2BufferHead, mapped),
+               offsetof(struct OGLES2Buffer, mapped) == offsetof(struct OGLES2BufferHead, mapped) &&
+               offsetof(struct OGLES2Buffer, deleted) == offsetof(struct OGLES2BufferHead, deleted),
                "struct OGLES2Buffer starts with struct OGLES2BufferHead");
 
 /* All of b's data changed, or its storage: a new data serial. */
@@ -232,6 +235,11 @@ void ogles2_buffers_free(struct OGLES2Context *ctx)
         sh->buf = 0;
         sh->nbuf = 0;
         ogles2_names_free(&sh->far_buf);
+        while (sh->orphans) {
+            struct OGLES2Buffer *b = sh->orphans;
+            sh->orphans = b->next_orphan;
+            free_buffer(ctx, b);
+        }
     }
     if (!bs)
         return;
@@ -240,6 +248,38 @@ void ogles2_buffers_free(struct OGLES2Context *ctx)
 }
 
 /* ---- names and binding ---- */
+
+/* Whether a member of ctx's share group uses b: its attribute arrays and
+ * element binding, or one of its vertex array objects not bound. */
+static BOOL in_use(struct OGLES2Context *ctx, const struct OGLES2Buffer *b)
+{
+    struct OGLES2Context *m;
+    int a;
+    for (m = ctx->share->first; m; m = m->share_next) {
+        if (m->buf && m->buf->element == b)
+            return TRUE;
+        for (a = 0; a < OGLES2_MAX_VERTEX_ATTRIBS; a++)
+            if (m->array[a].buffer == b)
+                return TRUE;
+        if (ogles2_vao_uses_buffer(m, b))
+            return TRUE;
+    }
+    return FALSE;
+}
+
+/* A reference to b dropped: a deleted buffer nothing uses any more is freed. */
+void ogles2_buffer_release(struct OGLES2Context *ctx, struct OGLES2Buffer *b)
+{
+    struct OGLES2Buffer **at;
+    if (!b || !b->deleted || in_use(ctx, b))
+        return;
+    for (at = &ctx->share->orphans; *at; at = &(*at)->next_orphan)
+        if (*at == b) {
+            *at = b->next_orphan;
+            break;
+        }
+    free_buffer(ctx, b);
+}
 
 static BOOL table_room(struct OGLES2BufState *bs, GLuint name)
 {
@@ -335,7 +375,9 @@ void ogles2_glDeleteBuffers(struct OGLES2Context *ctx, GLsizei n, const GLuint *
             continue;
         /* GLES 2.0 2.9: a deleted buffer is unbound wherever it is bound
          * in the context, attribute arrays included; here in every member
-         * of the share group (GL would keep it while bound elsewhere). */
+         * of the share group (GL would keep it while bound elsewhere). Of
+         * the vertex array objects only from the bound one: the others keep
+         * it (below). */
         for (m = ctx->share->first; m; m = m->share_next) {
             struct OGLES2BufState *mbs = m->buf;
             if (mbs && mbs->array == b)
@@ -350,7 +392,12 @@ void ogles2_glDeleteBuffers(struct OGLES2Context *ctx, GLsizei n, const GLuint *
         }
         bs->sh->buf[ogles2_name_slot(&bs->sh->far_buf, b->name, FALSE)] = 0;
         ogles2_name_forget(&bs->sh->far_buf, b->name);
-        free_buffer(ctx, b);
+        if (in_use(ctx, b)) {
+            b->deleted = TRUE;
+            b->next_orphan = bs->sh->orphans;
+            bs->sh->orphans = b;
+        } else
+            free_buffer(ctx, b);
     }
 }
 
@@ -385,8 +432,12 @@ void ogles2_glBindBuffer(struct OGLES2Context *ctx, GLenum target, GLuint buffer
     }
     if (target == GL_ARRAY_BUFFER)
         bs->array = b;
-    else
+    else {
+        struct OGLES2Buffer *old = bs->element;
         bs->element = b;
+        if (old && old != b && old->deleted)
+            ogles2_buffer_release(ctx, old); /* a vertex array object's deleted element buffer */
+    }
 }
 
 static struct OGLES2Buffer *bound(struct OGLES2Context *ctx, struct OGLES2BufState *bs, GLenum target)
@@ -717,6 +768,13 @@ struct OGLES2Buffer *ogles2_buffer_element(struct OGLES2Context *ctx)
 {
     struct OGLES2BufState *bs = bs_get(ctx);
     return bs ? bs->element : 0;
+}
+
+void ogles2_buffer_set_element(struct OGLES2Context *ctx, struct OGLES2Buffer *b)
+{
+    struct OGLES2BufState *bs = bs_get(ctx);
+    if (bs)
+        bs->element = b;
 }
 
 /* The copy ogles2_buffer_index_copy made of b as it is; 0: none. */

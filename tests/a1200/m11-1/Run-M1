@@ -1,0 +1,55 @@
+; Run-M1 - ogles2 M11 run 1: the extensions of 1.5. See ReadMe.txt.
+;   CD to this directory, then:   Execute Run-M1
+;   After a reboot in the middle:  Execute Run-M1 FROM <step>
+; Nothing is installed: libs/ is added to LIBS: for the run and removed at the
+; end. Output goes to results/.
+.key FROM/K
+.def FROM 1
+.bra {
+.ket }
+
+FailAt 21
+If NOT EXISTS libs/ogles2.library
+  Echo "Please CD into the ogles2-m11-1 directory first,"
+  Echo "then run:  Execute Run-M1"
+  Quit 20
+EndIf
+
+Assign M11R1: ""
+If NOT EXISTS M11R1:results
+  MakeDir M11R1:results
+EndIf
+Echo "ogles2 M11 run 1, starting at step {FROM}" >>M11R1:results/00-progress.txt
+Date >>M11R1:results/00-progress.txt
+Assign LIBS: M11R1:libs ADD
+Avail FLUSH >NIL:
+SetEnv OGLES2/LogFile M11R1:results/ogles2.log
+CD M11R1:bin
+
+If NOT {FROM} GT 1 VAL
+  Echo "Step 1 of 2: every part (nothing to see)"
+  M11R1:bin/m11_ext >M11R1:results/1-all.txt
+  Echo "step 1 done" >>M11R1:results/00-progress.txt
+EndIf
+
+; Every context multisampled: whole cells of one colour, so the same pictures.
+If NOT {FROM} GT 2 VAL
+  Echo "Step 2 of 2: every part with 4x MSAA (nothing to see)"
+  SetEnv OGLES2/MSAA 4
+  M11R1:bin/m11_ext SEED=5 >M11R1:results/2-msaa.txt
+  UnSetEnv OGLES2/MSAA
+  Echo "step 2 done" >>M11R1:results/00-progress.txt
+EndIf
+
+CD M11R1:
+UnSetEnv OGLES2/LogFile
+Assign LIBS: M11R1:libs REMOVE
+Avail FLUSH >NIL:
+If NOT EXISTS M11R1:results/notes.txt
+  Copy M11R1:notes-template.txt M11R1:results/notes.txt
+EndIf
+Echo "finished" >>M11R1:results/00-progress.txt
+Date >>M11R1:results/00-progress.txt
+Assign M11R1:
+Echo ""
+Echo "Done. Results are in results/."

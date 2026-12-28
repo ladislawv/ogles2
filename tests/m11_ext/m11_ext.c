@@ -1,0 +1,450 @@
+/*
+ * M11 test: the extensions of docs/PI3_PLAN.md 11.3 step 7, taken over from
+ * ogles3. On a hidden 128x128 bitmap; nothing to watch. Each part prints
+ * what differs.
+ *   usage: m11_ext [TEST=vao] [SEED=n]
+ *   vao     OES_vertex_array_object: objects with buffers, layouts and
+ *           element buffers of their own drawn in turn, what a bind changes
+ *           and what not, buffers deleted while an object still uses them,
+ *           objects deleted, errors, object 0 with the program's memory, no
+ *           memory lost
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <exec/memory.h>
+#include <graphics/gfx.h>
+#include <cybergraphx/cybergraphics.h>
+#include <proto/dos.h>
+#include <proto/exec.h>
+#include <proto/graphics.h>
+#include <proto/ogles2.h>
+#include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
+
+#define W 128
+#define H 128
+
+struct GfxBase *GfxBase;
+static int failures, checks;
+static ULONG seed = 1;
+static GLubyte px[W * H * 4];
+
+static ULONG rnd(ULONG n) /* 0 .. n - 1 */
+{
+    seed ^= seed << 13;
+    seed ^= seed >> 17;
+    seed ^= seed << 5;
+    return (seed >> 4) % n;
+}
+
+static LONG ms(void)
+{
+    struct DateStamp d;
+    DateStamp(&d);
+    return d.ds_Minute * 60000L + d.ds_Tick * 20L;
+}
+
+static void check(int ok, const char *what)
+{
+    checks++;
+    if (!ok)
+        failures++;
+    printf("%s: %s\n", ok ? "PASS" : "FAIL", what);
+}
+
+/* The error is e, and only that one; FALSE prints it */
+static int error_is(GLenum e, const char *what)
+{
+    GLenum got = glGetError();
+    if (got == e && glGetError() == GL_NO_ERROR)
+        return 1;
+    printf("     %s: error 0x%lx, not 0x%lx\n", what, (unsigned long)got, (unsigned long)e);
+    while (glGetError() != GL_NO_ERROR)
+        ;
+    return 0;
+}
+
+/* The extension is listed, and aglGetProcAddress knows its functions (up to a NULL) */
+static int listed(const char *ext, const char *const *fn)
+{
+    const char *all = (const char *)glGetString(GL_EXTENSIONS), *at = all;
+    ULONG n = strlen(ext);
+    int ok = 0;
+    while (at && (at = strstr(at, ext)) != 0) {
+        if ((at == all || at[-1] == ' ') && (at[n] == ' ' || !at[n]))
+            ok = 1;
+        at += n;
+    }
+    if (!ok)
+        printf("     %s is not listed\n", ext);
+    for (; fn && *fn; fn++)
+        if (!aglGetProcAddress(*fn)) {
+            printf("     aglGetProcAddress(\"%s\") is NULL\n", *fn);
+            ok = 0;
+        }
+    return ok;
+}
+
+/* Attributes 0 pos, 1 col */
+static GLuint link2(const char *vs, const char *fs)
+{
+    GLuint v = glCreateShader(GL_VERTEX_SHADER), f = glCreateShader(GL_FRAGMENT_SHADER), p = glCreateProgram();
+    GLint ok = 0;
+    char log[512];
+    glShaderSource(v, 1, &vs, 0);
+    glShaderSource(f, 1, &fs, 0);
+    glCompileShader(v);
+    glCompileShader(f);
+    glAttachShader(p, v);
+    glAttachShader(p, f);
+    glBindAttribLocation(p, 0, "pos");
+    glBindAttribLocation(p, 1, "col");
+    glLinkProgram(p);
+    glDeleteShader(v);
+    glDeleteShader(f);
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (ok)
+        return p;
+    log[0] = 0;
+    glGetProgramInfoLog(p, sizeof(log), 0, log);
+    printf("link: %s\n", log);
+    glDeleteProgram(p);
+    return 0;
+}
+
+static const char *col_vs = "attribute vec4 pos; attribute vec4 col; varying vec4 v;\n"
+                            "void main() { v = col; gl_Position = vec4(pos.xy, 0.0, 1.0); }\n";
+static const char *col_fs = "precision mediump float; varying vec4 v; void main() { gl_FragColor = v; }\n";
+
+/* ---- vao: an object a cell of 4x4, its rectangle in its own colour */
+#define NVAO 8
+#define CELL (W / 4)
+struct vert
+{
+    GLfloat x, y;
+    GLubyte c[4];
+};
+
+static void quad_of(int k, const GLubyte *c, struct vert *v)
+{
+    int i;
+    for (i = 0; i < 4; i++) {
+        v[i].x = (GLfloat)(k % 4 + (i & 1)) * 0.5f - 1.0f;
+        v[i].y = (GLfloat)(k / 4 + (i >> 1)) * 0.5f - 1.0f;
+        memcpy(v[i].c, c, 4);
+    }
+}
+
+static int cells_are(GLubyte want[][4], int n, const char *what)
+{
+    int k;
+    glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    for (k = 0; k < n; k++) {
+        const GLubyte *g = px + ((k / 4 * CELL + CELL / 2) * W + k % 4 * CELL + CELL / 2) * 4;
+        if (abs(g[0] - want[k][0]) > 1 || abs(g[1] - want[k][1]) > 1 || abs(g[2] - want[k][2]) > 1) {
+            printf("     %s: cell %d is %d %d %d, not %d %d %d\n", what, k, g[0], g[1], g[2], want[k][0], want[k][1],
+                   want[k][2]);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void colour(GLubyte *c)
+{
+    c[0] = (GLubyte)(40 + rnd(200));
+    c[1] = (GLubyte)(40 + rnd(200));
+    c[2] = (GLubyte)(40 + rnd(200));
+    c[3] = 255;
+}
+
+/* Object k's arrays: its vertices where its buffer has them, an element
+ * buffer (16-bit indices, k odd 8-bit) whose triangles start `pad` indices in */
+static void vao_fill(int k, GLuint vb, GLuint eb, const GLubyte *c)
+{
+    static const GLubyte tri[6] = {0, 1, 2, 2, 1, 3};
+    struct vert v[12];
+    GLushort s[32];
+    GLubyte b[32];
+    int i, pad = k * 3;
+    memset(v, 0, sizeof(v));
+    quad_of(k, c, v + k % 8);
+    glBindBuffer(GL_ARRAY_BUFFER, vb);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(v), v, k % 3 ? GL_STATIC_DRAW : GL_DYNAMIC_DRAW);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(struct vert), 0);
+    glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(struct vert), (const void *)8);
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+    for (i = 0; i < 32; i++)
+        s[i] = b[i] = (GLubyte)(k % 8 + (i >= pad && i < pad + 6 ? tri[i - pad] : 0));
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, eb);
+    if (k & 1)
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, 32, b, GL_STATIC_DRAW);
+    else
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, 64, s, GL_STATIC_DRAW);
+}
+
+static void vao_draw(int k)
+{
+    glDrawElements(GL_TRIANGLES, 6, k & 1 ? GL_UNSIGNED_BYTE : GL_UNSIGNED_SHORT,
+                   (const void *)(ULONG)(k * 3 * (k & 1 ? 1 : 2)));
+}
+
+static void test_vao(struct BitMap *bm)
+{
+    static const char *const fn[] = {"glGenVertexArraysOES", "glDeleteVertexArraysOES", "glIsVertexArrayOES",
+                                     "glBindVertexArrayOES", 0};
+    GLubyte want[NVAO + 2][4], other[4] = {1, 2, 3, 255};
+    struct vert mem[4];
+    GLuint va[NVAO], vb[NVAO], eb[NVAO], p, again[NVAO], x;
+    GLint i0, i1, i2, i3;
+    ULONG before, after, err = 0;
+    char msg[120];
+    void *ctx, *pt;
+    int k, r, ok;
+    before = AvailMem(MEMF_ANY);
+    ctx = aglCreateContextTags2(&err, OGLES2_CCT_BITMAP, (ULONG)bm, OGLES2_CCT_VSYNC, FALSE, TAG_DONE);
+    if (!ctx) {
+        check(0, "vao: a context of its own");
+        return;
+    }
+    aglMakeCurrent(ctx);
+    check(listed("GL_OES_vertex_array_object", fn), "vao: listed, its functions found");
+    if (!(p = link2(col_vs, col_fs))) {
+        check(0, "vao: links");
+        goto out;
+    }
+    glUseProgram(p);
+    glGenVertexArraysOES(NVAO, va);
+    glGenBuffers(NVAO, vb);
+    glGenBuffers(NVAO, eb);
+    for (ok = 1, k = 0; k < NVAO; k++)
+        ok = ok && va[k] && !glIsVertexArrayOES(va[k]);
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING_OES, &i0);
+    glBindVertexArrayOES(va[2]);
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING_OES, &i1);
+    ok = ok && !i0 && i1 == (GLint)va[2] && glIsVertexArrayOES(va[2]) && !glIsVertexArrayOES(0) &&
+         !glIsVertexArrayOES(0x7FFFFFFF);
+    glBindVertexArrayOES(0);
+    check(ok && error_is(GL_NO_ERROR, "names"), "vao: names, an object once bound, the binding asked for");
+
+    /* object 0: the program's memory, no element buffer */
+    colour(want[NVAO]);
+    quad_of(NVAO, want[NVAO], mem);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(struct vert), &mem[0].x);
+    glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(struct vert), mem[0].c);
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+    for (k = 0; k < NVAO; k++) {
+        colour(want[k]);
+        glBindVertexArrayOES(va[k]);
+        vao_fill(k, vb[k], eb[k], want[k]);
+    }
+    for (ok = 1, r = 0; r < 3; r++) {
+        glClear(GL_COLOR_BUFFER_BIT);
+        for (k = 0; k < NVAO; k++) {
+            int o = (k * 5 + r) % NVAO;
+            glBindVertexArrayOES(va[o]);
+            vao_draw(o);
+            if (k == 3) {
+                glBindVertexArrayOES(0);
+                glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            }
+        }
+        ok = ok && cells_are(want, NVAO + 1, "in turn");
+    }
+    check(ok && error_is(GL_NO_ERROR, "drawn"), "vao: eight objects and object 0 drawn in turn");
+
+    /* What a bind changes: the arrays and the element buffer; not the array buffer or the current values */
+    glBindBuffer(GL_ARRAY_BUFFER, vb[1]);
+    glBindVertexArrayOES(va[5]);
+    glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &i0);
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &i1);
+    glGetVertexAttribiv(1, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &i2);
+    glGetVertexAttribiv(3, GL_VERTEX_ATTRIB_ARRAY_ENABLED, &i3);
+    ok = i0 == (GLint)eb[5] && i1 == (GLint)vb[1] && i2 == (GLint)vb[5] && !i3;
+    glEnableVertexAttribArray(3); /* in va[5] only */
+    glVertexAttrib4f(3, 1, 2, 3, 4);
+    glBindVertexArrayOES(0);
+    glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &i0);
+    glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &i1);
+    glGetVertexAttribiv(3, GL_VERTEX_ATTRIB_ARRAY_ENABLED, &i2);
+    glGetVertexAttribiv(3, GL_CURRENT_VERTEX_ATTRIB, &i3);
+    glGetVertexAttribPointerv(0, GL_VERTEX_ATTRIB_ARRAY_POINTER, &pt);
+    ok = ok && !i0 && !i1 && !i2 && i3 == 1 && pt == (void *)&mem[0].x;
+    glBindVertexArrayOES(va[5]);
+    glGetVertexAttribiv(3, GL_VERTEX_ATTRIB_ARRAY_ENABLED, &i2);
+    glDisableVertexAttribArray(3);
+    check(ok && i2 && error_is(GL_NO_ERROR, "state"),
+          "vao: a bind changes the arrays and the element buffer, nothing else");
+
+    /* Errors: names never given, given and deleted, negative counts */
+    glBindVertexArrayOES(0x1234);
+    ok = error_is(GL_INVALID_OPERATION, "a name never given");
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING_OES, &i0);
+    ok = ok && i0 == (GLint)va[5];
+    glGenVertexArraysOES(-1, &x);
+    ok = error_is(GL_INVALID_VALUE, "glGenVertexArraysOES(-1)") && ok;
+    glDeleteVertexArraysOES(-1, &x);
+    ok = error_is(GL_INVALID_VALUE, "glDeleteVertexArraysOES(-1)") && ok;
+    glGenVertexArraysOES(1, &x);
+    glBindVertexArrayOES(x);
+    glDeleteVertexArraysOES(1, &x); /* the bound one: object 0 */
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING_OES, &i0);
+    ok = ok && !i0 && !glIsVertexArrayOES(x);
+    glBindVertexArrayOES(x);
+    ok = error_is(GL_INVALID_OPERATION, "a deleted name") && ok;
+    x = 0;
+    glDeleteVertexArraysOES(1, &x);
+    x = 0x5678;
+    glDeleteVertexArraysOES(1, &x);
+    check(ok && error_is(GL_NO_ERROR, "names that are none deleted"), "vao: errors, the bound object deleted");
+
+    /* Buffers deleted while an object not bound uses them: they stay; new ones under the
+     * same names, filled with something else, are others; the bound one's are gone */
+    glBindVertexArrayOES(va[7]);
+    glDeleteBuffers(NVAO, vb);
+    glDeleteBuffers(NVAO - 1, eb);
+    for (ok = 1, k = 0; k < NVAO; k++)
+        ok = ok && !glIsBuffer(vb[k]);
+    glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &i0);
+    ok = ok && !i0;
+    glGenBuffers(NVAO, again);
+    glBindVertexArrayOES(0);
+    for (k = 0; k < NVAO; k++) {
+        struct vert v[12];
+        for (r = 0; r < 3; r++)
+            quad_of(15 - k, other, v + 4 * r);
+        glBindBuffer(GL_ARRAY_BUFFER, again[k]);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(v), v, GL_STATIC_DRAW);
+    }
+    glClear(GL_COLOR_BUFFER_BIT);
+    for (k = 0; k < NVAO - 1; k++) {
+        glBindVertexArrayOES(va[k]);
+        vao_draw(k);
+    }
+    memset(want[7], 0, 4);
+    memset(want[8], 0, 4);
+    ok = ok && cells_are(want, NVAO + 1, "deleted buffers");
+    check(ok && error_is(GL_NO_ERROR, "deleted buffers"), "vao: deleted buffers stay while an object uses them");
+
+    /* A mesh prepared with its object bound; one of the deleted buffers replaced in its object; a
+     * clear by a drawn rectangle (a colour mask) with an object bound leaves its arrays */
+    glBindVertexArrayOES(va[7]);
+    colour(want[7]);
+    vao_fill(7, again[7], eb[7], want[7]);
+    aglSetParamsTags2(OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY, GL_UNSIGNED_BYTE, TAG_DONE);
+    glBindVertexArrayOES(va[4]);
+    colour(want[4]);
+    vao_fill(4, again[4], again[5], want[4]);
+    glBindVertexArrayOES(va[2]);
+    glClear(GL_COLOR_BUFFER_BIT);
+    vao_draw(2);
+    glColorMask(GL_TRUE, GL_FALSE, GL_FALSE, GL_TRUE);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0, 0, W, H);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDisable(GL_SCISSOR_TEST);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    for (k = 0; k < NVAO; k++) {
+        glBindVertexArrayOES(va[k]);
+        vao_draw(k);
+    }
+    ok = cells_are(want, NVAO, "refilled");
+    check(ok && error_is(GL_NO_ERROR, "refilled"), "vao: prepared, given other buffers, cleared by a rectangle");
+
+    /* Bound again and again: the time, and memory: buffers of 256 KB whose last user goes */
+    {
+        LONG t = ms(), t2, mid = 0;
+        for (k = 0; k < 100000; k++)
+            glBindVertexArrayOES(va[k & 7]);
+        t2 = ms();
+        for (k = 0; k < 44; k++) {
+            GLuint a, b[2];
+            if (k == 4) /* the context has what it keeps by now */
+                mid = (LONG)AvailMem(MEMF_ANY);
+            glGenVertexArraysOES(1, &a);
+            glGenBuffers(2, b);
+            glBindVertexArrayOES(a);
+            glBindBuffer(GL_ARRAY_BUFFER, b[0]);
+            glBufferData(GL_ARRAY_BUFFER, 256L << 10, 0, GL_STATIC_DRAW);
+            glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, 0);
+            glEnableVertexAttribArray(0);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, b[1]);
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, 256L << 10, 0, GL_STATIC_DRAW);
+            glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 0);
+            glBindVertexArrayOES(0);
+            glDeleteBuffers(2, b);
+            if (k & 1) { /* the object goes, or its references do */
+                glDeleteVertexArraysOES(1, &a);
+            } else {
+                glBindVertexArrayOES(a);
+                glBindBuffer(GL_ARRAY_BUFFER, 0);
+                glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, mem);
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+                glBindVertexArrayOES(0);
+            }
+            glFinish();
+        }
+        after = AvailMem(MEMF_ANY);
+        sprintf(msg, "vao: buffers freed with their last object (%ld KB less now), 100,000 binds in %ld ms",
+                (mid - (LONG)after) / 1024L, (long)(t2 - t));
+        check(mid - (LONG)after < 1L << 20 && error_is(GL_NO_ERROR, "many"), msg);
+    }
+    glDeleteProgram(p);
+out:
+    aglDestroyContext(ctx);
+    after = AvailMem(MEMF_ANY);
+    sprintf(msg, "vao: the context's end returns the memory (%ld bytes less)", (long)before - (long)after);
+    check((long)before - (long)after < 512L << 10, msg);
+}
+
+int main(int argc, char **argv)
+{
+    LONG t0 = ms();
+    struct BitMap *bm = 0;
+    void *ctx = 0;
+    ULONG err = 0;
+    const char *only = 0;
+    int i, rc = 20;
+    for (i = 1; i < argc; i++) {
+        if (!strncmp(argv[i], "TEST=", 5))
+            only = argv[i] + 5;
+        else if (!strncmp(argv[i], "SEED=", 5))
+            seed = (ULONG)atol(argv[i] + 5) * 2654435UL + 1;
+    }
+    if (only && !strcmp(only, "all"))
+        only = 0;
+    if ((GfxBase = (struct GfxBase *)OpenLibrary((STRPTR) "graphics.library", 39)))
+        bm = AllocBitMap(W, H, 32, BMF_MINPLANES | BMF_SPECIALFMT | SHIFT_PIXFMT(PIXFMT_BGRA32), 0);
+    if (!bm || !OGLES2Open()) {
+        printf("needs a 32-bit bitmap and %s\n", OGLES2NAME);
+        goto out;
+    }
+    printf("m11_ext: %s", (const char *)OGLES2Base->lib_IdString);
+    if (!only || !strcmp(only, "vao"))
+        test_vao(bm);
+    ctx = aglCreateContextTags2(&err, OGLES2_CCT_BITMAP, (ULONG)bm, OGLES2_CCT_VSYNC, FALSE, TAG_DONE);
+    if (!ctx) {
+        printf("aglCreateContext2 failed (%lu)\n", (unsigned long)err);
+        goto out;
+    }
+    aglMakeCurrent(ctx);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    printf("%d checks, %d failed (%ld ms)\n", checks, failures, (long)(ms() - t0));
+    rc = failures ? 10 : 0;
+out:
+    if (ctx)
+        aglDestroyContext(ctx);
+    OGLES2Close();
+    if (bm) {
+        WaitBlit();
+        FreeBitMap(bm);
+    }
+    if (GfxBase)
+        CloseLibrary((struct Library *)GfxBase);
+    return rc;
+}

@@ -58,6 +58,7 @@ void ogles2_glVertexAttribPointer(struct OGLES2Context *ctx, GLuint index, GLint
                                   GLboolean normalized, GLsizei stride, const void *pointer)
 {
     struct OGLES2Array *a;
+    struct OGLES2Buffer *old;
     if (!ogles2_context_valid(ctx))
         return;
     if (index >= OGLES2_GL_VERTEX_ATTRIBS || size < 1 || size > 4 || stride < 0) {
@@ -74,7 +75,10 @@ void ogles2_glVertexAttribPointer(struct OGLES2Context *ctx, GLuint index, GLint
     a->normalized = normalized ? GL_TRUE : GL_FALSE;
     a->stride = stride;
     a->pointer = pointer;
+    old = a->buffer;
     a->buffer = ogles2_buffer_array(ctx); /* GLES 2.0 2.9: captured now */
+    if (old && OGLES2_BH(old)->deleted && old != a->buffer)
+        ogles2_buffer_release(ctx, old); /* a vertex array object's deleted buffer */
 }
 
 static void enable_array(struct OGLES2Context *ctx, GLuint index, GLboolean on)

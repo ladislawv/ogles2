@@ -2906,6 +2906,11 @@ Done:
   `EXT_shadow_samplers`, `EXT_texture_border_clamp`; on the Pi 4 alone `OES_texture_3D`, `EXT_instanced_arrays`,
   `EXT_occlusion_query_boolean`, `EXT_texture_rg`.
 
+Done, each with a part of the new test `tests/m11_ext` (package `m11-1`), for both chips (none of it is a chip's own code):
+- **`GL_OES_vertex_array_object` (2026-12-28):** `ogles2/vao.c` as in ogles3 1.1: the context's arrays are the bound object's, used in place
+  (`ctx->array`, object 0's `ctx->array0`). A buffer deleted while an object not bound uses it stays until the last one lets go of it
+  (`ogles2_buffer_release`); before, no buffer outlived its name. `TEST=vao`: 9 checks.
+
 **Step 8, the whole check on the Pi 4 card.** Step 0's list again and `m10-1`; dEQP-GLES2 whole with the PC compiling (about 80
 minutes; expected: §10's known cases); m2-5's pictures the same byte for byte; the SDL packages (m6-3, m6-4, m7-7, m7-8); `m1_soak`;
 the speed table against beta 3, into this section.

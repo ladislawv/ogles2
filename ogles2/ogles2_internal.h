@@ -87,6 +87,7 @@ struct OGLES2Share
     UBYTE nacting;
     struct OGLES2Texture *spared[16]; /* texture.c: textures that keep earlier GPU copies */
     UBYTE nspared;
+    struct OGLES2Buffer *orphans;     /* buffer.c: deleted buffers vertex array objects still use */
 };
 
 /* A GL context. Opaque to clients (struct OGLES2Context in the headers). */
@@ -621,7 +622,9 @@ struct OGLES2Context
     ULONG p_jobs, p_renames;
     ULONG probe;                    /* OGLES2_PROBE_*, from ENV:OGLES2/Probe (context.c) */
     ULONG probe_addr;               /* OGLES2_PROBE_ADDR's buffer (4 KB, the test's) */
-    struct OGLES2Array array[OGLES2_MAX_VERTEX_ATTRIBS];
+    struct OGLES2Array *array;      /* the bound vertex array object's (vao.c), without one array0 */
+    struct OGLES2Array array0[OGLES2_MAX_VERTEX_ATTRIBS];
+    struct OGLES2VaoState *vao;     /* vao.c's, NULL until first used */
     struct OGLES2Share *share;      /* the objects (alone in the group without OGLES2_CCT_SHARE_WITH) */
     struct OGLES2Context *share_next; /* the group's next member */
     struct OGLES2Program *program;  /* glUseProgram */
@@ -943,6 +946,12 @@ GLuint ogles2_buffer_name(const struct OGLES2Buffer *b);
 ULONG ogles2_buffer_size(const struct OGLES2Buffer *b);
 const void *ogles2_buffer_indices(struct OGLES2Context *ctx, ULONG offset, ULONG bytes, BOOL *bad);
 struct OGLES2Buffer *ogles2_buffer_element(struct OGLES2Context *ctx);
+void ogles2_buffer_set_element(struct OGLES2Context *ctx, struct OGLES2Buffer *b);
+void ogles2_buffer_release(struct OGLES2Context *ctx, struct OGLES2Buffer *b); /* a deleted one nothing uses: freed */
+/* vao.c: vertex array objects (OES_vertex_array_object) */
+void ogles2_vaos_free(struct OGLES2Context *ctx); /* before ogles2_buffers_free */
+GLuint ogles2_vao_bound(const struct OGLES2Context *ctx);
+BOOL ogles2_vao_uses_buffer(struct OGLES2Context *ctx, const struct OGLES2Buffer *b);
 /* An element buffer's data in blocks of 256 bytes, each with the data serial
  * of its last change (whole_serial: of the last change of all of it): an
  * index range scanned at serial s still holds while its blocks and the whole
@@ -962,6 +971,7 @@ struct OGLES2BufferHead
     ULONG serial, uid;
     ULONG whole_serial, *block_serial;
     BOOL mapped;
+    BOOL deleted; /* only vertex array objects use it still (ogles2_buffer_release) */
 };
 void ogles2_buffer_blocks(struct OGLES2Buffer *b);
 /* job.c, a job begun: static buffers that act as dynamic ones and were not
