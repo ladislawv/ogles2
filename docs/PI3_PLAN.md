@@ -2557,7 +2557,7 @@ were written on, read that section's "Another machine" first.
    - **Owed on the Pi 3 card still:** the upload package, `p5-1`, Quake III with `r_swapInterval 1` and
      destroyed against preserved.
 
-## 11. Plan: ogles3 1.1's work in this library (2026-12-28; steps 1 to 3 done, step 4 in work)
+## 11. Plan: ogles3 1.1's work in this library (2026-12-28; steps 1 to 4 done, step 5 in work)
 
 ogles3 grew from this library's Pi 4 code. Its release 1.1 (December 2026) has fixes and speed work, made since November, in code
 that is still the same here. This section says what comes over, in which order, and how each part is checked. Only code was
@@ -2817,6 +2817,12 @@ Done, each with its figures on the Pi 4 card:
   way. `m10-1`'s random texture test found a mistake in the first version (a texture deleted while on the share's list without a copy: an
   endless loop); it passes with twelve seeds now, and a library that forgets the changed boxes fails it. m2-4, m4-1, m5-1, m6-6, m6-8, m7-4
   and m7-5 pass, m2-5's pictures are identical.
+- **dEQP (2026-12-28, `p6-deqp-20261228-1730.txt`):** `texture` 783 of 807, `fbo` 709 of 709, `shaders.texture_functions` 16 of 17: the
+  25 failures are the Pi 4's known cube-map cases (§10), nothing else.
+  - The run before it (`p6-deqp-20261228-1721.txt`) counts for nothing: ogles3's dEQP ran it. ogles3's package has the same name and drawer
+    on the station, and a `keep-bin` left from 14 December had stopped the upload of ours. `p6_deqp.sh` removes that file now, uploads
+    with its first part, and stops when a part's vendor string is not `ogles2.library`.
+- **Step 4 is done** (2026-12-28).
 
 **Step 5, the Pi 3's own paths (written here, run in step 9).**
 1. **4x MSAA in parts.** `struct vc4_target` gets a full-resolution colour buffer beside `zs_full`'s: `VC4_TILE_FULL_RES` (16 KB) a

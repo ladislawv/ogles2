@@ -13,11 +13,17 @@
 # tried on its own, so that a lost link costs one part (2026-11-06: the link dropped every 7 to
 # 19 minutes, and fragment_ops, 47 minutes, never finished). WITH_MSAA=1: multisample in 4x MSAA
 # after the named groups too (without names it always runs).
+# The first part uploads the programs, the others leave the station's bin/ as it is (p5_run.sh's
+# keep-bin); and a part counts only if ogles2.library ran it: ogles3's package has the same name and
+# drawer there, and on 2026-12-28 a keep-bin left from the 14th had its dEQP run a whole batch.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 RES=$HERE/results
 PKG=$HERE/out/ogles2-m7-1
+KEEP=$HERE/out/ogles2-m7-1.keep-bin
+rm -f "$KEEP"
+trap 'rm -f "$KEEP"' EXIT
 SUM=$RES/p6-deqp-$(date +%Y%m%d-%H%M).txt
 CTL=${AMIGENT_CTL:-"$HOME/amigent-venv/bin/amigent-ctl"}
 export AMIGENT_HOST=${AMIGENT_HOST:-192.168.1.128}
@@ -35,7 +41,8 @@ totals() { # a group's result .txt -> "passed/total failed notsup warnings"
 }
 before() { # group name -> its last earlier result .txt
     ls -d "$RES"/ogles2-m7-1-2[0-9]* 2>/dev/null | sort -r | while read -r d; do
-        [ -f "$d/results/$1.txt" ] && grep -q "Test run totals" "$d/results/$1.txt" && { echo "$d/results/$1.txt"; break; }
+        [ -f "$d/results/$1.txt" ] && grep -a -q -m1 'vendor "ogles2.library"' "$d/results/$1.qpa" 2> /dev/null &&
+            grep -q "Test run totals" "$d/results/$1.txt" && { echo "$d/results/$1.txt"; break; }
     done
 }
 recover() { # the station back, nothing of the last run still going
@@ -55,7 +62,7 @@ recover() { # the station back, nothing of the last run still going
     rmdir "$HERE/out/p5_run.lock" 2> /dev/null
 }
 run() { # group, extra Run-M1 arguments, name
-    local try=1 stamp new log old
+    local try=1 stamp new log old by
     old=$(before "$3")
     while :; do
         stamp=$(date +%Y%m%d-%H%M%S)
@@ -66,6 +73,9 @@ run() { # group, extra Run-M1 arguments, name
         log=${new:+$new/results/ogles2.log}
         if [ -n "$new" ] && [[ ! "${new##*ogles2-m7-1-}" < "$stamp" ]] && grep -q "Test run totals" "$new/results/$3.txt" 2>/dev/null &&
            ! grep -q 'no bridge' "$log" 2> /dev/null; then
+            by=$(grep -a -m1 'sessionInfo vendor' "$new/results/$3.qpa" | cut -d'"' -f2)
+            [ "$by" = ogles2.library ] || { say "$3: ran on ${by:-an unknown library}, not on ogles2.library: stopping"; exit 5; }
+            touch "$KEEP"
             say "$3: $(totals "$new/results/$3.txt")   before: $([ -n "$old" ] && totals "$old" || echo none)   ($(basename "$new"))"
             return 0
         fi
