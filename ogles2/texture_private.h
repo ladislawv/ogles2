@@ -88,6 +88,8 @@ struct OGLES2Texture
     struct OGLES2Share *spare_share; /* whose list of such textures it is in */
     UWORD fbo_refs;                 /* framebuffer attachment points that refer to it */
     BOOL orphan;                    /* deleted while attached: freed with the last of them */
+    BOOL as_rgba8;                  /* its 16-bit packing is one the GPU cannot draw into: RGBA8 since it was
+                                     * first drawn into (ogles2_texture_as_rgba8; the Pi 3's RGBA4, RGB5_A1) */
 };
 
 struct OGLES2TexState
@@ -269,4 +271,5 @@ static inline struct OGLES2TexState *texture_ts_fast(struct OGLES2Context *ctx)
 struct OGLES2Texture *ogles2_texture_fallback(struct OGLES2TexState *ts);
 BOOL ogles2_texture_complete(const struct OGLES2Texture *t, int *first, int *last);
 BOOL ogles2_texture_upload(struct OGLES2Texture *t); /* the GPU copy made again, rendered levels read back */
+void ogles2_texture_as_rgba8(struct OGLES2Texture *t); /* its GPU copy holds RGBA8 from now on; the caller makes it */
 #endif

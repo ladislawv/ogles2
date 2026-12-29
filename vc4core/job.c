@@ -139,7 +139,7 @@ static void build_rcl(struct vc4_job *job)
     }
     VC4_EMIT(cl, TILE_RENDERING_MODE_CONFIGURATION,
              .memory_address = store_c ? t->color.bus : 0,
-             .width_pixels = t->width,
+             .width_pixels = t->row ? t->row : t->width,
              .height_pixels = t->height,
              .non_hdr_frame_buffer_color_format = t->color.format,
              .tile_buffer_64_bit_color_depth = t->hdr ? 1u : 0u,

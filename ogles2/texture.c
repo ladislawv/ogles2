@@ -1401,6 +1401,22 @@ void ogles2_texture_rendered(struct OGLES2Texture *t, int k, int l)
     t->f[k].blank &= ~(1UL << l);
 }
 
+/* t's GPU copy is to hold RGBA8 from here on, for a backend whose GPU cannot draw
+ * into the packing it is stored in: every level's RAM copy made current, and no
+ * texels kept as given any more. The caller makes the new GPU copy. */
+void ogles2_texture_as_rgba8(struct OGLES2Texture *t)
+{
+    int k, l;
+    if (t->spares)
+        spares_drop(t); /* in the old format */
+    for (k = 0; k < 6; k++)
+        for (l = 0; l < MAX_LEVELS; l++) {
+            fresh_level(&t->f[k], l);
+            raw16_drop(&t->f[k], l);
+        }
+    t->as_rgba8 = TRUE;
+}
+
 /* A half-float level read as RGBA bytes (glReadPixels' RGBA/UNSIGNED_BYTE):
  * each value clamped to [0,1] and rounded, as GLES 2.0 4.3.1 converts a
  * colour for an unsigned normalized type. */
@@ -1673,7 +1689,7 @@ static void tex_image(struct OGLES2Context *ctx, GLenum target, GLint level, GLi
         return;
     before_change_ex(ctx, ts, t, FALSE); /* the level replaced, not read */
     cb = copy_bytes(class_of(format, type));
-    direct = width && height && pixels && packed16(ctx, format, type);
+    direct = width && height && pixels && packed16(ctx, format, type) && !t->as_rgba8;
     /* cleared only without texels: convert() writes all of it, or raw16_keep() has the texels */
     img = !width || !height ? 0 : pixels ? AllocVec((ULONG)width * height * cb, MEMF_ANY)
                                          : ogles2_alloc_clear((ULONG)width * height * cb);
@@ -1796,7 +1812,7 @@ static void tex_sub_image(struct OGLES2Context *ctx, GLenum target, GLint level,
      * copy left behind it (b303921). */
     sub = f->shadow[level] + ((ULONG)yoffset * f->w[level] + xoffset) * cb;
     src = unpack_at(ctx, pixels, width, bpp, &row);
-    if (type == f->type[level] && packed16(ctx, format, type) &&
+    if (type == f->type[level] && packed16(ctx, format, type) && !t->as_rgba8 &&
         raw16_keep(f, level, src, row, xoffset, yoffset, width, height)) {
         f->stale |= 1UL << level;
     } else {

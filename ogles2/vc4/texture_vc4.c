@@ -640,7 +640,8 @@ BOOL ogles2_vc4_tex_rename(struct OGLES2Context *user, struct OGLES2Texture *t)
     return TRUE;
 }
 
-/* A level as a job's colour image: RGBA8 and RGB8 (RGBA8888), RGB565; a
+/* A level as a job's colour image: RGBA8 and RGB8 (RGBA8888; RGBA4 and
+ * RGB5_A1 become it), RGB565; a
  * half-float one (ub 1: the tile buffer's 64-bit mode) in its 64-bit image,
  * made at the first such use. Asked for by a job about to draw it, so its
  * planes are behind from here on (at worst a split of what they hold). */
@@ -649,7 +650,6 @@ BOOL ogles2_vc4_tex_surface(struct OGLES2Context *ctx, struct OGLES2Texture *t, 
 {
     struct vc4_tex *g;
     const struct vc4_level *lv;
-    (void)ctx;
     if (!ogles2_texture_renderable(t, k, l))
         return FALSE;
     if ((!VT(t) || l >= (int)VT(t)->lay.levels) && !ogles2_texture_upload(t))
@@ -675,10 +675,20 @@ BOOL ogles2_vc4_tex_surface(struct OGLES2Context *ctx, struct OGLES2Texture *t, 
         s->format = VC4_COLOR_RGBA8888; /* the stores ignore it in the 64-bit mode (§2.1) */
         s->force_alpha1 = FALSE;
         s->ub = 1;
+        s->row = l ? (UWORD)(lv->stride / 8) : 0;
         return TRUE;
     }
+    if ((g->f->hw_type == VC4_TEX_RGBA4444 || g->f->hw_type == VC4_TEX_RGBA5551) && !t->as_rgba8) {
+        /* The tile buffer stores RGBA8888 and BGR565 only: an RGBA4 or RGB5_A1
+         * texture is RGBA8 from its first use here on, as the renderbuffers of
+         * those formats are. No job drew into the old copy, so the RAM copies
+         * have it all; a job may still sample it. */
+        ogles2_texture_as_rgba8(t);
+        if (!ogles2_vc4_tex_rename(ctx, t) || !ogles2_texture_upload(t) || !(g = VT(t)) || l >= (int)g->lay.levels)
+            return FALSE;
+    }
     if (g->f->hw_type != VC4_TEX_RGBA8888 && g->f->hw_type != VC4_TEX_RGBX8888 && g->f->hw_type != VC4_TEX_RGB565)
-        return FALSE; /* the tile buffer stores RGBA8888 and BGR565 only */
+        return FALSE;
     lv = &g->lay.level[l];
     s->addr = (ULONG)face_base(g, k) + lv->offset;
     s->bytes = lv->stride * lv->padded_height;
@@ -686,6 +696,7 @@ BOOL ogles2_vc4_tex_surface(struct OGLES2Context *ctx, struct OGLES2Texture *t, 
     s->format = g->f->hw_type == VC4_TEX_RGB565 ? VC4_COLOR_BGR565 : VC4_COLOR_RGBA8888;
     s->force_alpha1 = FALSE;
     s->ub = 0;
+    s->row = l ? (UWORD)(lv->stride / g->lay.cpp) : 0;
     return TRUE;
 }
 
@@ -806,6 +817,7 @@ BOOL ogles2_vc4_tex_zs_surface(struct OGLES2Context *ctx, struct OGLES2Texture *
     s->format = 0;
     s->force_alpha1 = FALSE;
     s->ub = 0;
+    s->row = l ? (UWORD)(lv->stride / g->lay.cpp) : 0;
     return TRUE;
 }
 

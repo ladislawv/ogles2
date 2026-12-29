@@ -320,6 +320,35 @@ static void target_clears(const struct OGLES2Context *ctx, struct vc4_target *t,
     }
 }
 
+/* The pixels of a row that the hardware gives an image in a frame w pixels wide */
+static ULONG row_of(ULONG w, UBYTE tiling, ULONG cpp)
+{
+    ULONG a = vc4_utile_width(cpp) * (tiling == VC4_TILING_T ? 8 : 1);
+    return (w + a - 1) & -a;
+}
+
+/* The width the hardware is to take the images' rows from (struct vc4_target's
+ * row): a mip level's, when the pass has one above 0. It is one for colour and
+ * depth together: with another image whose rows would then be wrong (a depth
+ * renderbuffer of the level's size, now and then) it stays the frame's width,
+ * and the level's rows are the wrong ones. */
+static UWORD pass_row(const struct OGLES2Target *tg, const struct OGLES2Surface *color, const struct OGLES2Surface *zs)
+{
+    static BOOL told;
+    ULONG row = color && color->row ? color->row : zs ? zs->row : 0;
+    ULONG cpp = !color ? 0 : color->ub ? 8 : color->format == VC4_COLOR_BGR565 ? 2 : 4;
+    if (!row)
+        return 0;
+    if ((!color || row_of(row, color->mem_format, cpp) == (color->row ? color->row : row_of(tg->w, color->mem_format, cpp))) &&
+        (!zs || row_of(row, zs->mem_format, 4) == (zs->row ? zs->row : row_of(tg->w, zs->mem_format, 4))))
+        return (UWORD)row;
+    if (!told) {
+        told = TRUE;
+        ogles2_log("job: a mip level and a depth image whose rows differ in memory: the level is drawn wrong (logged once)");
+    }
+    return 0;
+}
+
 /* A framebuffer object's pass: colour attachment att (when it has an image),
  * the depth and stencil as the job started with them, stored by the last. */
 static void object_pass(const struct OGLES2Context *ctx, const struct OGLES2Target *tg, struct vc4_target *t,
@@ -347,6 +376,7 @@ static void object_pass(const struct OGLES2Context *ctx, const struct OGLES2Targ
                                       (OGLES2_DISCARD_DEPTH | OGLES2_DISCARD_STENCIL))
             t->load |= VC4_ZS;
     }
+    t->row = pass_row(tg, tg->colors & (1 << att) ? &tg->color[att] : 0, tg->has_z ? &tg->z : tg->has_s ? &tg->s : 0);
     if (!(t->load & VC4_ZS))
         t->clear |= VC4_ZS;
     if (!(t->load & VC4_COLOR) && !(t->clear & VC4_COLOR))

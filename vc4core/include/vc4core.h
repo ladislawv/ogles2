@@ -200,6 +200,9 @@ struct vc4_surface
 struct vc4_target
 {
     uint16_t width, height;
+    uint16_t row;          /* 0: width; else the images' row in pixels, which the hardware takes from the
+                            * frame's width: a mip level above 0 of a texture whose size is no power of two
+                            * lies in memory as if it were (Mesa's vc4_set_framebuffer_state) */
     uint8_t msaa;          /* 4x: 32x32 tiles, the colour stored resolved */
     uint8_t hdr;           /* the tile buffer's 64-bit colour (RGBA16F pixels, stored as such:
                             * the RGBA64 texture type's texels): 64x32 tiles; not with msaa

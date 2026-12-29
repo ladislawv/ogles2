@@ -51,6 +51,7 @@ void ogles2_vc4_rb_surface(GLenum format, ULONG base, ULONG ub, ULONG bytes, BOO
     s->format = 0;
     s->force_alpha1 = FALSE;
     s->ub = 0;
+    s->row = 0;
 }
 
 /* The low byte of each Z24S8 word, the images laid out alike (the same size).

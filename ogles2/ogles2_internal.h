@@ -549,6 +549,7 @@ struct OGLES2Surface
     UBYTE format;          /* V3D_OUTPUT_IMAGE_FORMAT_* */
     UBYTE force_alpha1;    /* load: an RGB format */
     ULONG ub;              /* UIF: padded height in UIF blocks; else 0 */
+    UWORD row;             /* VC4: a mip level above 0: its row in memory, in pixels; else 0 */
 };
 
 /* What a framebuffer object's job renders into (ogles2_fbo_target). */

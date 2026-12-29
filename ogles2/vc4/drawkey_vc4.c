@@ -50,6 +50,8 @@ const struct vc4_tex_format *ogles2_vc4_storage(const struct OGLES2Texture *t)
         return vc4_tex_format(GL_RGBA, GL_HALF_FLOAT_OES); /* RGBA64 (texture_vc4.c) */
     if (f == GL_BGRA_EXT)
         return vc4_tex_format(GL_RGBA, GL_UNSIGNED_BYTE); /* converted by texture.c */
+    if (t->as_rgba8 && f == GL_RGBA) /* drawn into: the tile buffer stores no 16 bits with alpha */
+        return vc4_tex_format(GL_RGBA, GL_UNSIGNED_BYTE);
     s = vc4_tex_format(f, ty);
     return s ? s : vc4_tex_format(GL_RGBA, GL_UNSIGNED_BYTE);
 }
