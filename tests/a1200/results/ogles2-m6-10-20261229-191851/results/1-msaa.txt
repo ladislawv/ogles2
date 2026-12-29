@@ -1,0 +1,45 @@
+ogles2 M6: 4x MSAA on the default framebuffer
+PASS: no MSAA: GL_SAMPLE_BUFFERS 0, GL_SAMPLES 0 (0, 0)
+PASS: no MSAA: the slanted edge has 0 mixed pixels (0)
+PASS: MSAA: GL_SAMPLE_BUFFERS 1, GL_SAMPLES 4 (1, 4)
+PASS: MSAA: the slanted edge has 410 mixed pixels (some), inside 255 (255), outside 0 (0)
+PASS: coverage 0.5: grey 127 (about 128); inverted red 127 and plain blue 127 (about 128 each)
+PASS: split: red 255 before (255), red 255 behind the green after (255), 410 mixed edge pixels
+PASS: stencil across two flushes: cleared to 0 (0), 12331 pixels lit, 0 differ (0)
+PASS: fbo: GL_SAMPLE_BUFFERS 0 there (0), its centre red 255 (255), sampled on the screen 255 (255)
+PASS: no GL error left over
+PASS: samples: 4x, depth 24, 256x128: 6 scenes in 82 parts more, 0 pixels differ (0)
+PASS: samples: 4x, depth 24, 640x480: 6 scenes in 72 parts more, 0 pixels differ (0)
+PASS: samples: 4x, depth 24, 33x17: 6 scenes in 76 parts more, 0 pixels differ (0)
+PASS: samples: 4x, depth 24, 250x131: 6 scenes in 68 parts more, 0 pixels differ (0)
+PASS: samples: no GL error
+PASS: samples: 4x, depth 16, 256x128: 6 scenes in 63 parts more, 0 pixels differ (0)
+PASS: samples: 4x, depth 16, 640x480: 6 scenes in 76 parts more, 0 pixels differ (0)
+PASS: samples: 4x, depth 16, 33x17: 6 scenes in 77 parts more, 0 pixels differ (0)
+PASS: samples: 4x, depth 16, 250x131: 6 scenes in 75 parts more, 0 pixels differ (0)
+PASS: samples: no GL error
+PASS: samples: 4x, depth 32, 256x128: 6 scenes in 71 parts more, 0 pixels differ (0)
+PASS: samples: 4x, depth 32, 640x480: 6 scenes in 77 parts more, 0 pixels differ (0)
+PASS: samples: 4x, depth 32, 33x17: 6 scenes in 69 parts more, 0 pixels differ (0)
+PASS: samples: 4x, depth 32, 250x131: 6 scenes in 69 parts more, 0 pixels differ (0)
+PASS: samples: no GL error
+PASS: samples: 4x, depth 0, 256x128: 6 scenes in 76 parts more, 0 pixels differ (0)
+PASS: samples: 4x, depth 0, 640x480: 6 scenes in 70 parts more, 0 pixels differ (0)
+PASS: samples: 4x, depth 0, 33x17: 6 scenes in 61 parts more, 0 pixels differ (0)
+PASS: samples: 4x, depth 0, 250x131: 6 scenes in 70 parts more, 0 pixels differ (0)
+PASS: samples: no GL error
+PASS: samples: no MSAA, depth 24, 256x128: 6 scenes in 74 parts more, 0 pixels differ (0)
+PASS: samples: no MSAA, depth 24, 640x480: 6 scenes in 79 parts more, 0 pixels differ (0)
+PASS: samples: no MSAA, depth 24, 33x17: 6 scenes in 76 parts more, 0 pixels differ (0)
+PASS: samples: no MSAA, depth 24, 250x131: 6 scenes in 70 parts more, 0 pixels differ (0)
+PASS: samples: no GL error
+PASS: samples: no MSAA, depth 16, 256x128: 6 scenes in 73 parts more, 0 pixels differ (0)
+PASS: samples: no MSAA, depth 16, 640x480: 6 scenes in 74 parts more, 0 pixels differ (0)
+PASS: samples: no MSAA, depth 16, 33x17: 6 scenes in 64 parts more, 0 pixels differ (0)
+PASS: samples: no MSAA, depth 16, 250x131: 6 scenes in 80 parts more, 0 pixels differ (0)
+PASS: samples: no GL error
+PASS: outside: what another context drew between two parts stays (1 1 1: 1 1 1)
+PASS: outside: what the program drew between two frames stays (1 1 1: 1 1 1)
+PASS: outside: no GL error
+PASS: destroy returns the memory (-264 bytes difference)
+ALL PASSED: 43 of 43 checks passed

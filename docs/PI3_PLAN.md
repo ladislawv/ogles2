@@ -3010,6 +3010,48 @@ packages. So the plan needs one swap, or two. Then `from-ogles3` is merged into 
 letters are what keeps them apart. The parts most likely to need work then are step 5's 4x MSAA and uniform streams and step 6's ETC1,
 since the Pi 4 card can say nothing about them.
 
+**Step 9 begun (2026-12-29).** The Pi 3 card is in (a 3B, `0xa02082`).
+
+- **The Pi is short of voltage: no speed counts until that is cured.** `piclock`: `throttled 0x50005` (under-voltage, throttled, now and
+  since boot), the ARM at 600 MHz instead of 1,200 in every sample of six minutes, idle too, 50 °C; the V3D at 250 MHz (300 its
+  maximum). On 2026-11-07 the same card ran at 1,200 MHz with nothing throttled. `perf-1` with beta 3's library as both A and B
+  (`ogles2-perf-1-20261229-120651`) showed it: the last three tests of B took half of A's time. Run `piclock` before every speed run, on
+  either card. (The Pi 4 card's was not read on 2026-12-28, when uploads were twice as fast in the evening as in the afternoon:
+  perhaps the same cause.) Tests for correctness go on meanwhile; a failure would be repeated with good power.
+- **The basics, 601d4e3's library: all pass:** `m1-5` 70, `m1-9` 26, `m2-4` 152, `m4-1` 193, `m5-1` 269, 14 of `m2-5`'s 14 pictures as on
+  2026-11-07. `p5-1` 33 PASS; its 10 cases "FAILED" only lack Mesa's `mesa_mipmap.ppm` in the local copy of the reference pictures
+  (`REF=~/ogles2-build-pi3/pi3ref`; the Linux Pi 3 that has it is this card).
+- **`m10-1` 22 FAIL and `m11-1` 2 FAIL: three old faults of the Pi 3, none from steps 1 to 8.** Beta 3's library fails `m10-1`'s texture
+  part the same way (the package of be93e62), and shows the first fault in a program of its own.
+  1. **`gl_FragCoord` half a pixel off:** x from 0.0 instead of 0.5, y from 1.0 in a window. VC4 counts whole pixels, and Mesa's vc4 says
+     to the state tracker that it gives the centres. **Patch 0024** says it as it is. The Pi 4's output is the same (54 of 54 files), 6 of the
+     36 programs for the Pi 3 change (`boing2026`'s ball and room, `height`, the corpus' `p14`, two tests). dEQP had not shown it.
+     **The compiler has to be built again for the next release, on the Amiga too, and the examples' `.vc4p` with it.**
+  2. **Nothing drawn into an RGBA4 or RGB5_A1 texture:** the object was complete, but the frame was dropped (the tile buffer stores
+     RGBA8888 and RGB565 only). Such a texture is now RGBA8 on the GPU from its first use as a target (`ogles2_texture_as_rgba8`), as the
+     renderbuffers of those formats always were.
+  3. **Drawing into a mip level above 0 of a texture whose size is no power of two put the rows in the wrong places:** the hardware takes
+     the row's length from the frame's width, but such a level lies in memory as if its size were a power of two. The frame is now set
+     up with the level's row (`struct vc4_target`'s `row`), as Mesa's `vc4_set_framebuffer_state` does. **Left:** with a depth
+     renderbuffer whose rows would then be wrong, the level is drawn as before (logged once). The CPU's mipmaps of such textures
+     (2026-11's "wrong by 192") had the same cause: they could go to the GPU now.
+  With all three: `m10-1` 124 PASS, `m11-1` 96 PASS, none FAIL.
+- **The other packages, with the three fixes (evening, still under-voltage): all pass.** `m1-5` 70, `m1-9` 26, `m2-4` 152, `m4-1` 193,
+  `m5-1` 269, `m6-6` 403, `m6-8` 129, `m6-9` (`WAYS=0`) without a failure, `m7-2` 127, `m7-3` 113, `m7-4` 137, `m7-5` 170, `m7-6` 36, `m7-9` 31,
+  `m8-1` 12, `m10-2` 6, `m11-1` 96; `m9-1` and `upload` ran to their ends. `m2-5`: 13 of 14 pictures as on 2026-11-07; `Orientation` differs by
+  1 of 255 at most, it is a gradient made from `gl_FragCoord` (fix 1). The Amiga had dropped off the network at 12:47 in `m1-5`; the
+  same test passed by itself and nothing has dropped since: the cause is not known (voltage or Wi-Fi are likely).
+- **4x MSAA in parts (step 5) works on the Pi 3:** 384 random scenes in all depth formats and four sizes, whole and in 4,615 parts more, the
+  same to the pixel, `glSampleCoverage` left out.
+- **Left as it is: `glSampleCoverage` with 4x MSAA gives a few random pixels on the Pi 3** (2 to 25 a scene of 48 draws at 256x128), in whole
+  frames too, beta 3 the same: `m6-10`'s 16 FAIL. The same scene drawn twice differs; with one draw a job it does not, nor without
+  coverage or without MSAA. It takes a shader that both writes `MS_FLAGS` and reads a uniform, anywhere in it: either alone is exact, and so
+  is the mask as an immediate in a shader without uniforms. Tried without effect: the write after the scoreboard wait, waits after it, the
+  flags read in the first instruction, not read at all, the uniform 1 to 8 instructions away. Mesa's list of the Pi 3's known failures
+  (`src/broadcom/ci/broadcom-rpi3-fails.txt`) has piglit's `sample-coverage` and `sample-alpha-to-coverage` with 2 and 4 samples, so
+  Linux's driver very likely has it too. Alpha to coverage writes the same flags: to be expected there, not measured. `m6_msaa` leaves the
+  coverage out of its random scenes on the Pi 3 now: 259 PASS. **For the next release's notes (known limits of the Pi 3).**
+
 ### 11.5 Not coming over
 
 - **Here already:** the 16-bit uploads, the Pi 4's vsync on the HVS's counter, the colour undefined after a swap, two and three

@@ -90,6 +90,7 @@ NEVER(ogles2_texture_depth)
 NEVER(ogles2_texture_ts)
 NEVER(ogles2_texture_complete)
 NEVER(ogles2_texture_fallback)
+NEVER(ogles2_texture_as_rgba8)
 NEVER(ogles2_vc4_sampler_emu)
 BOOL ogles2_tex_cpu_uploads;
 

@@ -1,0 +1,63 @@
+m10_change: $VER: ogles2.library 1.99 (15.12.2026) s9bsync work-b18271c PiStorm Pi 4 (V3D 4.2) and Pi 3 (VC4)
+PASS: ranges: glBufferSubData of a mesh's indices, whole and in part
+PASS: ranges: glBufferSubData elsewhere in the buffer
+PASS: ranges: a change between two draws of a frame
+PASS: ranges: written through a mapping
+PASS: ranges: glBufferData, the same size and another
+PASS: place: 8-, 16- and 32-bit indices of one buffer, a frame each
+PASS: place: 8-, 16- and 32-bit indices of one buffer in one frame
+PASS: place: indices from 0 with base vertices 13 and 10
+PASS: place: a dynamic buffer's colours
+PASS: place: a client array's colours
+PASS: place: a client array changed between two draws and after them
+PASS: place: the element buffer changed between two draws of a frame, then the next frame
+PASS: place: the element buffer written through a mapping
+PASS: place: static colours changed between two frames
+PASS: place: static colours changed between two draws of a frame
+PASS: place: another buffer in place of a deleted one
+PASS: reuse: the same draw three times (green)
+PASS: reuse: a uniform changed after two draws (blue)
+PASS: reuse: another texture bound after two draws
+PASS: reuse: a texture parameter changed after two draws, and back
+PASS: reuse: the texture's image changed after two draws (yellow)
+PASS: reuse: the texture made incomplete after two draws (black)
+PASS: reuse: another array after two draws (both halves)
+PASS: reuse: another viewport after two draws (both halves)
+PASS: vbo: GL_BUFFER_USAGE is what glBufferData gave
+PASS: vbo: every draw read its vertices and indices as they were at its place
+     92 read-backs
+PASS: tex: every draw and read-back saw the textures as they were at its place
+PASS: mesh: 36 bytes: 3 floats, 3, 2, 4 colour bytes
+PASS: mesh: 22 bytes: 3 shorts, 3 normalized, 2, 4 bytes
+PASS: mesh: 52 bytes, the arrays in another order
+PASS: mesh: one array after the other
+PASS: mesh: 27 bytes, at odd places
+PASS: mesh: more layouts than copies kept
+PASS: prepare: BC1, 256x256, every block of 3 levels, at the draw
+PASS: prepare: BC1, 256x256, every block of 3 levels, prepared
+PASS: prepare: BC3, 256x256, every block of 3 levels, at the draw
+PASS: prepare: BC3, 256x256, every block of 3 levels, prepared
+PASS: prepare: ETC1, 256x256, every block of 3 levels, at the draw
+PASS: prepare: ETC1, 256x256, every block of 3 levels, prepared
+PASS: prepare: RGBA8, 256x256, every block of 3 levels, at the draw
+PASS: prepare: RGBA8, 256x256, every block of 3 levels, prepared
+PASS: prepare: given anew after it, changed in the job that drew it, not bound
+PASS: prepare: no texture, no images, half a cube map, a whole one, a deleted name
+PASS: prepare a mesh: float2 and ubyte4, each index type and none, at the draw
+PASS: prepare a mesh: float2 and ubyte4, each index type and none, prepared
+PASS: prepare a mesh: short2 and float4, each index type and none, at the draw
+PASS: prepare a mesh: short2 and float4, each index type and none, prepared
+PASS: prepare a mesh: two buffers, each index type and none, at the draw
+PASS: prepare a mesh: two buffers, each index type and none, prepared
+PASS: prepare a mesh: float2 and ubyte4 (dynamic), each index type and none, at the draw
+PASS: prepare a mesh: float2 and ubyte4 (dynamic), each index type and none, prepared
+PASS: prepare a mesh: nothing there, no index type, another one
+PASS: mesh: 36 bytes: 3 floats, 3, 2, 4 colour bytes, prepared
+PASS: mesh: 22 bytes: 3 shorts, 3 normalized, 2, 4 bytes, prepared
+PASS: mesh: 52 bytes, the arrays in another order, prepared
+PASS: mesh: one array after the other, prepared
+PASS: mesh: 27 bytes, at odd places, prepared
+PASS: mesh: more layouts than copies kept, prepared
+PASS: refill: a static buffer given again before each of 600 draws of a frame, 0 cells wrong (0), 540 ms
+PASS: refill: the context's end returns the memory (0 bytes less)
+60 checks, 0 failed (30060 ms)

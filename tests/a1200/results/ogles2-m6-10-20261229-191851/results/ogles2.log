@@ -1,0 +1,483 @@
+  1903 open (count 29)
+  1904 display: render bitmap at 0x0A3BEEC4, 1024 bytes a row: in memory the GPU reaches
+  1905 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  1906 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  1907 display: application bitmap, 256x128, BGRA
+  1908 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  1909 aglCreateContext2: context 0x08830FBC, 256x128
+  1910 compiler: shader compiled in 40 ms
+  1911 compiler: shader compiled in 40 ms
+  1912 compiler: program compiled in 40 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4p
+  1913 glLinkProgram: OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4p (5 variants, 952 bytes of code)
+  1914 compiler: shader compiled in 40 ms
+  1915 compiler: shader compiled in 40 ms
+  1916 compiler: program compiled in 40 ms, OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4p
+  1917 glLinkProgram: OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4p (5 variants, 632 bytes of code)
+  1918 job: frame 1: clear 3 load 0 store 3, depth 0xFFFFFF stencil 0
+  1919 job: the display's bitmap (0x0A3BEEC4) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  1920 aglDestroyContext: context 0x08830FBC: freeing
+  1921 device: context freed, 0 bytes of GPU memory still in use
+  1922 aglDestroyContext: context 0x08830FBC (1 frames, 0 dropped, 0 binning blocks added)
+  1923 timing: 1 jobs, each on average: 27815 us of CPU work before its flush, 429 us waiting for binning, 2159 us for the render
+  1924 timing: and in each flush 6639 us building the render list, 181 us for the CPU cache before the GPU, 628 us after
+  1925 display: render bitmap at 0x0A3BEEC4, 1024 bytes a row: in memory the GPU reaches
+  1926 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  1927 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  1928 display: application bitmap, 256x128, BGRA
+  1929 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  1930 aglCreateContext2: context 0x08830FBC, 256x128
+  1931 glLinkProgram: OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4p (5 variants, 952 bytes of code)
+  1932 glLinkProgram: OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4p (5 variants, 632 bytes of code)
+  1933 compiler: program compiled in 40 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  1934 draw: program b5dddc8cd309fdea4d334b4b: 4 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  1935 job: 4x MSAA: the samples kept across a mid-frame flush, 524288 bytes
+  1936 job: frame 1: clear 3 load 0 store 7, depth 0xFFFFFF stencil 0
+  1937 job: the display's bitmap (0x0A3BEEC4) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  1938 compiler: program compiled in 20 ms, OGLES2Cache:B925966D/e/e8234044d8ebaae6b81cfddb.vc4k
+  1939 draw: program e8234044d8ebaae6b81cfddb: 6 variants for other draws, compiled (OGLES2Cache:B925966D/e/e8234044d8ebaae6b81cfddb.vc4k)
+  1940 compiler: program compiled in 60 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  1941 draw: program b5dddc8cd309fdea4d334b4b: 5 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  1942 job: frame 2: clear 0 load 7 store 7, depth 0xFFFFFF stencil 0
+  1943 compiler: program compiled in 40 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  1944 draw: program b5dddc8cd309fdea4d334b4b: 6 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  1945 compiler: program compiled in 20 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  1946 draw: program b5dddc8cd309fdea4d334b4b: 7 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  1947 compiler: program compiled in 40 ms, OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k
+  1948 draw: program 1656c863a995438bf1702079: 4 variants for other draws, compiled (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  1949 aglDestroyContext: context 0x08830FBC: freeing
+  1950 device: context freed, 0 bytes of GPU memory still in use
+  1951 aglDestroyContext: context 0x08830FBC (10 frames, 0 dropped, 0 binning blocks added)
+  1952 timing: 10 jobs, each on average: 34253 us of CPU work before its flush, 29 us waiting for binning, 1259 us for the render
+  1953 timing: and in each flush 1274 us building the render list, 99 us for the CPU cache before the GPU, 226 us after
+  1954 display: render bitmap at 0x0A3DEECC, 1024 bytes a row: in memory the GPU reaches
+  1955 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  1956 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  1957 display: application bitmap, 256x128, BGRA
+  1958 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  1959 aglCreateContext2: context 0x0883F064, 256x128
+  1960 glLinkProgram: OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4p (5 variants, 952 bytes of code)
+  1961 glLinkProgram: OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4p (5 variants, 632 bytes of code)
+  1962 draw: program b5dddc8cd309fdea4d334b4b: 7 variants for other draws (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  1963 compiler: program compiled in 60 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  1964 draw: program b5dddc8cd309fdea4d334b4b: 8 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  1965 compiler: program compiled in 60 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  1966 draw: program b5dddc8cd309fdea4d334b4b: 9 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  1967 draw: program e8234044d8ebaae6b81cfddb: 6 variants for other draws (OGLES2Cache:B925966D/e/e8234044d8ebaae6b81cfddb.vc4k)
+  1968 compiler: program compiled in 40 ms, OGLES2Cache:B925966D/e/e8234044d8ebaae6b81cfddb.vc4k
+  1969 draw: program e8234044d8ebaae6b81cfddb: 8 variants for other draws, compiled (OGLES2Cache:B925966D/e/e8234044d8ebaae6b81cfddb.vc4k)
+  1970 compiler: program compiled in 40 ms, OGLES2Cache:B925966D/e/e8234044d8ebaae6b81cfddb.vc4k
+  1971 draw: program e8234044d8ebaae6b81cfddb: 9 variants for other draws, compiled (OGLES2Cache:B925966D/e/e8234044d8ebaae6b81cfddb.vc4k)
+  1972 job: 4x MSAA: the samples kept across a mid-frame flush, 524288 bytes
+  1973 job: frame 1: clear 3 load 0 store 7, depth 0xFFFFFF stencil 0
+  1974 job: the display's bitmap (0x0A3DEECC) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  1975 job: frame 2: clear 3 load 0 store 7, depth 0xFFFFFF stencil 0
+  1976 compiler: program compiled in 40 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  1977 draw: program b5dddc8cd309fdea4d334b4b: 10 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  1978 display: render bitmap at 0x0A42E644, 2560 bytes a row: in memory the GPU reaches
+  1979 aglSetBitmap: bitmap 0x082FC92C, 640x480
+  1980 job: 4x MSAA: the samples kept across a mid-frame flush, 4915200 bytes
+  1981 display: render bitmap at 0x08830FBC, 192 bytes a row: in memory the GPU reaches
+  1982 aglSetBitmap: bitmap 0x082FC9BC, 48x17
+  1983 job: 4x MSAA: the samples kept across a mid-frame flush, 32768 bytes
+  1984 display: render bitmap at 0x0A55A64C, 1024 bytes a row: in memory the GPU reaches
+  1985 aglSetBitmap: bitmap 0x082FCE0C, 256x131
+  1986 job: 4x MSAA: the samples kept across a mid-frame flush, 655360 bytes
+  1987 aglDestroyContext: context 0x0883F064: freeing
+  1988 device: context freed, 0 bytes of GPU memory still in use
+  1989 aglDestroyContext: context 0x0883F064 (405 frames, 0 dropped, 0 binning blocks added)
+  1990 timing: 405 jobs, each on average: 1932 us of CPU work before its flush, 30 us waiting for binning, 3290 us for the render
+  1991 timing: and in each flush 719 us building the render list, 85 us for the CPU cache before the GPU, 157 us after
+  1992 timing: 12 swaps, 401126 us from one to the next on average, 11 us of it presenting
+  1993 timing: per frame 171 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)
+  1994 display: render bitmap at 0x0A3DEECC, 1024 bytes a row: in memory the GPU reaches
+  1995 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  1996 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  1997 display: application bitmap, 256x128, BGRA
+  1998 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  1999 aglCreateContext2: context 0x0883F064, 256x128
+  2000 glLinkProgram: OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4p (5 variants, 952 bytes of code)
+  2001 glLinkProgram: OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4p (5 variants, 632 bytes of code)
+  2002 draw: program e8234044d8ebaae6b81cfddb: 9 variants for other draws (OGLES2Cache:B925966D/e/e8234044d8ebaae6b81cfddb.vc4k)
+  2003 draw: program b5dddc8cd309fdea4d334b4b: 10 variants for other draws (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2004 job: 4x MSAA: the samples kept across a mid-frame flush, 524288 bytes
+  2005 job: frame 1: clear 3 load 0 store 7, depth 0xFFFFFF stencil 0
+  2006 job: the display's bitmap (0x0A3DEECC) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  2007 job: frame 2: clear 3 load 0 store 7, depth 0xFFFFFF stencil 0
+  2008 display: render bitmap at 0x0A42E644, 2560 bytes a row: in memory the GPU reaches
+  2009 aglSetBitmap: bitmap 0x082FC92C, 640x480
+  2010 job: 4x MSAA: the samples kept across a mid-frame flush, 4915200 bytes
+  2011 display: render bitmap at 0x08830FBC, 192 bytes a row: in memory the GPU reaches
+  2012 aglSetBitmap: bitmap 0x082FC9BC, 48x17
+  2013 job: 4x MSAA: the samples kept across a mid-frame flush, 32768 bytes
+  2014 display: render bitmap at 0x0A55A64C, 1024 bytes a row: in memory the GPU reaches
+  2015 aglSetBitmap: bitmap 0x082FCE0C, 256x131
+  2016 job: 4x MSAA: the samples kept across a mid-frame flush, 655360 bytes
+  2017 aglDestroyContext: context 0x0883F064: freeing
+  2018 device: context freed, 0 bytes of GPU memory still in use
+  2019 aglDestroyContext: context 0x0883F064 (404 frames, 0 dropped, 0 binning blocks added)
+  2020 timing: 404 jobs, each on average: 1119 us of CPU work before its flush, 28 us waiting for binning, 3413 us for the render
+  2021 timing: and in each flush 691 us building the render list, 84 us for the CPU cache before the GPU, 164 us after
+  2022 timing: 12 swaps, 392264 us from one to the next on average, 4 us of it presenting
+  2023 timing: per frame 170 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)
+  2024 display: render bitmap at 0x0A3DEECC, 1024 bytes a row: in memory the GPU reaches
+  2025 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  2026 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  2027 display: application bitmap, 256x128, BGRA
+  2028 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  2029 aglCreateContext2: context 0x0883F064, 256x128
+  2030 glLinkProgram: OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4p (5 variants, 952 bytes of code)
+  2031 glLinkProgram: OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4p (5 variants, 632 bytes of code)
+  2032 draw: program b5dddc8cd309fdea4d334b4b: 10 variants for other draws (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2033 draw: program e8234044d8ebaae6b81cfddb: 9 variants for other draws (OGLES2Cache:B925966D/e/e8234044d8ebaae6b81cfddb.vc4k)
+  2034 job: 4x MSAA: the samples kept across a mid-frame flush, 524288 bytes
+  2035 job: frame 1: clear 3 load 0 store 7, depth 0xFFFFFF stencil 0
+  2036 job: the display's bitmap (0x0A3DEECC) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  2037 job: frame 2: clear 3 load 0 store 7, depth 0xFFFFFF stencil 0
+  2038 display: render bitmap at 0x0A42E644, 2560 bytes a row: in memory the GPU reaches
+  2039 aglSetBitmap: bitmap 0x082FC92C, 640x480
+  2040 job: 4x MSAA: the samples kept across a mid-frame flush, 4915200 bytes
+  2041 display: render bitmap at 0x08830FBC, 192 bytes a row: in memory the GPU reaches
+  2042 aglSetBitmap: bitmap 0x082FC9BC, 48x17
+  2043 job: 4x MSAA: the samples kept across a mid-frame flush, 32768 bytes
+  2044 display: render bitmap at 0x0A55A64C, 1024 bytes a row: in memory the GPU reaches
+  2045 aglSetBitmap: bitmap 0x082FCE0C, 256x131
+  2046 job: 4x MSAA: the samples kept across a mid-frame flush, 655360 bytes
+  2047 aglDestroyContext: context 0x0883F064: freeing
+  2048 device: context freed, 0 bytes of GPU memory still in use
+  2049 aglDestroyContext: context 0x0883F064 (417 frames, 0 dropped, 0 binning blocks added)
+  2050 timing: 417 jobs, each on average: 1120 us of CPU work before its flush, 28 us waiting for binning, 3327 us for the render
+  2051 timing: and in each flush 701 us building the render list, 86 us for the CPU cache before the GPU, 149 us after
+  2052 timing: 12 swaps, 397358 us from one to the next on average, 4 us of it presenting
+  2053 timing: per frame 171 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)
+  2054 display: render bitmap at 0x0A3DEECC, 1024 bytes a row: in memory the GPU reaches
+  2055 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  2056 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  2057 display: application bitmap, 256x128, BGRA
+  2058 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  2059 aglCreateContext2: context 0x0883F064, 256x128
+  2060 glLinkProgram: OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4p (5 variants, 952 bytes of code)
+  2061 glLinkProgram: OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4p (5 variants, 632 bytes of code)
+  2062 draw: program b5dddc8cd309fdea4d334b4b: 10 variants for other draws (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2063 draw: program e8234044d8ebaae6b81cfddb: 9 variants for other draws (OGLES2Cache:B925966D/e/e8234044d8ebaae6b81cfddb.vc4k)
+  2064 job: 4x MSAA: the samples kept across a mid-frame flush, 524288 bytes
+  2065 job: frame 1: clear 3 load 0 store 5, depth 0xFFFFFF stencil 0
+  2066 job: the display's bitmap (0x0A3DEECC) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  2067 job: frame 2: clear 3 load 0 store 5, depth 0xFFFFFF stencil 0
+  2068 display: render bitmap at 0x0A42E644, 2560 bytes a row: in memory the GPU reaches
+  2069 aglSetBitmap: bitmap 0x082FC92C, 640x480
+  2070 job: 4x MSAA: the samples kept across a mid-frame flush, 4915200 bytes
+  2071 display: render bitmap at 0x08830FBC, 192 bytes a row: in memory the GPU reaches
+  2072 aglSetBitmap: bitmap 0x082FC9BC, 48x17
+  2073 job: 4x MSAA: the samples kept across a mid-frame flush, 32768 bytes
+  2074 display: render bitmap at 0x0A55A64C, 1024 bytes a row: in memory the GPU reaches
+  2075 aglSetBitmap: bitmap 0x082FCE0C, 256x131
+  2076 job: 4x MSAA: the samples kept across a mid-frame flush, 655360 bytes
+  2077 aglDestroyContext: context 0x0883F064: freeing
+  2078 device: context freed, 0 bytes of GPU memory still in use
+  2079 aglDestroyContext: context 0x0883F064 (385 frames, 0 dropped, 0 binning blocks added)
+  2080 timing: 385 jobs, each on average: 1039 us of CPU work before its flush, 35 us waiting for binning, 2283 us for the render
+  2081 timing: and in each flush 485 us building the render list, 81 us for the CPU cache before the GPU, 146 us after
+  2082 timing: 12 swaps, 340231 us from one to the next on average, 4 us of it presenting
+  2083 timing: per frame 171 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)
+  2084 display: render bitmap at 0x0A3DEECC, 1024 bytes a row: in memory the GPU reaches
+  2085 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  2086 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  2087 display: application bitmap, 256x128, BGRA
+  2088 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  2089 aglCreateContext2: context 0x0883F064, 256x128
+  2090 glLinkProgram: OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4p (5 variants, 952 bytes of code)
+  2091 glLinkProgram: OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4p (5 variants, 632 bytes of code)
+  2092 draw: program b5dddc8cd309fdea4d334b4b: 10 variants for other draws (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2093 compiler: program compiled in 60 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  2094 draw: program b5dddc8cd309fdea4d334b4b: 11 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2095 compiler: program compiled in 80 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  2096 draw: program b5dddc8cd309fdea4d334b4b: 12 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2097 job: frame 1: clear 3 load 0 store 3, depth 0xFFFFFF stencil 0
+  2098 job: the display's bitmap (0x0A3DEECC) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  2099 job: frame 2: clear 3 load 0 store 3, depth 0xFFFFFF stencil 0
+  2100 display: render bitmap at 0x0A42E644, 2560 bytes a row: in memory the GPU reaches
+  2101 aglSetBitmap: bitmap 0x082FC92C, 640x480
+  2102 display: render bitmap at 0x08830FBC, 192 bytes a row: in memory the GPU reaches
+  2103 aglSetBitmap: bitmap 0x082FC9BC, 48x17
+  2104 display: render bitmap at 0x0A55A64C, 1024 bytes a row: in memory the GPU reaches
+  2105 aglSetBitmap: bitmap 0x082FCE0C, 256x131
+  2106 aglDestroyContext: context 0x0883F064: freeing
+  2107 device: context freed, 0 bytes of GPU memory still in use
+  2108 aglDestroyContext: context 0x0883F064 (415 frames, 0 dropped, 0 binning blocks added)
+  2109 timing: 415 jobs, each on average: 1446 us of CPU work before its flush, 38 us waiting for binning, 1664 us for the render
+  2110 timing: and in each flush 946 us building the render list, 89 us for the CPU cache before the GPU, 152 us after
+  2111 timing: 12 swaps, 343718 us from one to the next on average, 4 us of it presenting
+  2112 timing: per frame 174 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)
+  2113 display: render bitmap at 0x0A3DEECC, 1024 bytes a row: in memory the GPU reaches
+  2114 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  2115 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  2116 display: application bitmap, 256x128, BGRA
+  2117 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  2118 aglCreateContext2: context 0x0883F064, 256x128
+  2119 glLinkProgram: OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4p (5 variants, 952 bytes of code)
+  2120 glLinkProgram: OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4p (5 variants, 632 bytes of code)
+  2121 draw: program b5dddc8cd309fdea4d334b4b: 12 variants for other draws (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2122 job: frame 1: clear 3 load 0 store 3, depth 0xFFFFFF stencil 0
+  2123 job: the display's bitmap (0x0A3DEECC) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  2124 job: frame 2: clear 3 load 0 store 3, depth 0xFFFFFF stencil 0
+  2125 display: render bitmap at 0x0A42E644, 2560 bytes a row: in memory the GPU reaches
+  2126 aglSetBitmap: bitmap 0x082FC92C, 640x480
+  2127 display: render bitmap at 0x08830FBC, 192 bytes a row: in memory the GPU reaches
+  2128 aglSetBitmap: bitmap 0x082FC9BC, 48x17
+  2129 display: render bitmap at 0x0A55A64C, 1024 bytes a row: in memory the GPU reaches
+  2130 aglSetBitmap: bitmap 0x082FCE0C, 256x131
+  2131 aglDestroyContext: context 0x0883F064: freeing
+  2132 device: context freed, 0 bytes of GPU memory still in use
+  2133 aglDestroyContext: context 0x0883F064 (409 frames, 0 dropped, 0 binning blocks added)
+  2134 timing: 409 jobs, each on average: 1062 us of CPU work before its flush, 27 us waiting for binning, 1695 us for the render
+  2135 timing: and in each flush 787 us building the render list, 88 us for the CPU cache before the GPU, 144 us after
+  2136 timing: 12 swaps, 337973 us from one to the next on average, 4 us of it presenting
+  2137 timing: per frame 171 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)
+  2138 display: render bitmap at 0x0A3BEEC4, 1024 bytes a row: in memory the GPU reaches
+  2139 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  2140 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  2141 display: application bitmap, 256x128, BGRA
+  2142 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  2143 aglCreateContext2: context 0x08830FBC, 256x128
+  2144 glLinkProgram: OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4p (5 variants, 952 bytes of code)
+  2145 glLinkProgram: OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4p (5 variants, 632 bytes of code)
+  2146 draw: program b5dddc8cd309fdea4d334b4b: 12 variants for other draws (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2147 job: 4x MSAA: the samples kept across a mid-frame flush, 524288 bytes
+  2148 job: frame 1: clear 3 load 0 store 7, depth 0xFFFFFF stencil 0
+  2149 job: the display's bitmap (0x0A3BEEC4) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  2150 display: render bitmap at 0x0A3BEEC4, 1024 bytes a row: in memory the GPU reaches
+  2151 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  2152 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  2153 display: application bitmap, 256x128, BGRA
+  2154 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  2155 aglCreateContext2: context 0x090A7024, 256x128
+  2156 glLinkProgram: OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4p (5 variants, 952 bytes of code)
+  2157 glLinkProgram: OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4p (5 variants, 632 bytes of code)
+  2158 draw: program b5dddc8cd309fdea4d334b4b: 12 variants for other draws (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2159 job: 4x MSAA: the samples kept across a mid-frame flush, 524288 bytes
+  2160 job: frame 1: clear 2 load 1 store 7, depth 0xFFFFFF stencil 0
+  2161 job: the display's bitmap (0x0A3BEEC4) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  2162 job: frame 2: clear 0 load 3 store 7, depth 0xFFFFFF stencil 0
+  2163 aglDestroyContext: context 0x090A7024: freeing
+  2164 device: context freed, 12288 bytes of GPU memory still in use
+  2165 aglDestroyContext: context 0x090A7024 (1 frames, 0 dropped, 0 binning blocks added)
+  2166 timing: 1 jobs, each on average: 11035 us of CPU work before its flush, 30 us waiting for binning, 1047 us for the render
+  2167 timing: and in each flush 4404 us building the render list, 84 us for the CPU cache before the GPU, 157 us after
+  2168 draw: program e8234044d8ebaae6b81cfddb: 9 variants for other draws (OGLES2Cache:B925966D/e/e8234044d8ebaae6b81cfddb.vc4k)
+  2169 aglDestroyContext: context 0x08830FBC: freeing
+  2170 device: context freed, 0 bytes of GPU memory still in use
+  2171 aglDestroyContext: context 0x08830FBC (6 frames, 0 dropped, 0 binning blocks added)
+  2172 timing: 6 jobs, each on average: 4371 us of CPU work before its flush, 29 us waiting for binning, 1311 us for the render
+  2173 timing: and in each flush 1079 us building the render list, 82 us for the CPU cache before the GPU, 158 us after
+  2174 timing: per frame 6 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)
+  2175 close (count 28)
+  2176 open (count 29)
+  2177 display: render bitmap at 0x0A42E644, 1280 bytes a row: in memory the GPU reaches
+  2178 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  2179 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  2180 display: application bitmap, 320x240, BGRA
+  2181 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  2182 aglCreateContext2: context 0x08830FBC, 320x240
+  2183 glLinkProgram: OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4p (5 variants, 952 bytes of code)
+  2184 job: frame 1: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+  2185 job: the display's bitmap (0x0A42E644) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  2186 job: frame 2: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+  2187 draw: program b5dddc8cd309fdea4d334b4b: 12 variants for other draws (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2188 compiler: program compiled in 100 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  2189 draw: program b5dddc8cd309fdea4d334b4b: 13 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2190 compiler: program compiled in 40 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  2191 draw: program b5dddc8cd309fdea4d334b4b: 14 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2192 compiler: program compiled in 60 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  2193 draw: program b5dddc8cd309fdea4d334b4b: 17 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2194 job: the GPU reports ERRSTAT 0x00003000 after it, 0x00003000 after its binning (logged 8 times)
+  2195 job: the GPU reports ERRSTAT 0x00003000 after it, 0x00003000 after its binning (logged 8 times)
+  2196 job: the GPU reports ERRSTAT 0x00003000 after it, 0x00003000 after its binning (logged 8 times)
+  2197 job: the GPU reports ERRSTAT 0x00003000 after it, 0x00003000 after its binning (logged 8 times)
+  2198 job: the GPU reports ERRSTAT 0x00003000 after it, 0x00003000 after its binning (logged 8 times)
+  2199 job: the GPU reports ERRSTAT 0x00003000 after it, 0x00003000 after its binning (logged 8 times)
+  2200 job: the GPU reports ERRSTAT 0x00003000 after it, 0x00003000 after its binning (logged 8 times)
+  2201 job: the GPU reports ERRSTAT 0x00003000 after it, 0x00003000 after its binning (logged 8 times)
+  2202 aglDestroyContext: context 0x08830FBC: freeing
+  2203 device: context freed, 0 bytes of GPU memory still in use
+  2204 aglDestroyContext: context 0x08830FBC (118 frames, 0 dropped, 0 binning blocks added)
+  2205 timing: 118 jobs, each on average: 2875 us of CPU work before its flush, 30 us waiting for binning, 1073 us for the render
+  2206 timing: and in each flush 168 us building the render list, 86 us for the CPU cache before the GPU, 192 us after
+  2207 timing: 118 swaps, 4912 us from one to the next on average, 4 us of it presenting
+  2208 timing: per frame 1 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)
+  2209 close (count 28)
+  2210 open (count 29)
+  2211 display: render bitmap at 0x0A3BEEC4, 1024 bytes a row: in memory the GPU reaches
+  2212 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  2213 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  2214 display: application bitmap, 256x128, BGRA
+  2215 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  2216 aglCreateContext2: context 0x08830FBC, 256x128
+  2217 glLinkProgram: OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4p (5 variants, 632 bytes of code)
+  2218 compiler: shader compiled in 160 ms
+  2219 compiler: program compiled in 20 ms, OGLES2Cache:B925966D/f/fefb2ddbea600443ecbddbd7.vc4p
+  2220 glLinkProgram: OGLES2Cache:B925966D/f/fefb2ddbea600443ecbddbd7.vc4p (5 variants, 864 bytes of code)
+  2221 job: frame 1: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+  2222 job: the display's bitmap (0x0A3BEEC4) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  2223 job: frame 2: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+  2224 draw: program 1656c863a995438bf1702079: 4 variants for other draws (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2225 compiler: program compiled in 40 ms, OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k
+  2226 draw: program 1656c863a995438bf1702079: 5 variants for other draws, compiled (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2227 compiler: program compiled in 20 ms, OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k
+  2228 draw: program 1656c863a995438bf1702079: 6 variants for other draws, compiled (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2229 compiler: program compiled in 20 ms, OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k
+  2230 draw: program 1656c863a995438bf1702079: 7 variants for other draws, compiled (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2231 compiler: program compiled in 60 ms, OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k
+  2232 draw: program 1656c863a995438bf1702079: 8 variants for other draws, compiled (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2233 compiler: program compiled in 40 ms, OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k
+  2234 draw: program 1656c863a995438bf1702079: 9 variants for other draws, compiled (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2235 compiler: program compiled in 60 ms, OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k
+  2236 draw: program 1656c863a995438bf1702079: 10 variants for other draws, compiled (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2237 texture 1: 64x64, 7 levels stored at +0x2000 +0x1000 +0xC00 ... (T), bus 0xC912B000
+  2238 texture 1 sampled while incomplete or not stored: it reads black (logged once a texture)
+  2239 texture 1: 64x64, 7 levels stored at +0x2000 +0x1000 +0xC00 ... (T), bus 0xC912B000
+  2240 texture 1 changed after a draw used it in the same frame: renamed (logged once)
+  2241 glCopyTexSubImage2D: copies from the default framebuffer drawn by the GPU (the first: 4x1)
+  2242 aglDestroyContext: context 0x08830FBC: freeing
+  2243 device: context freed, 0 bytes of GPU memory still in use
+  2244 aglDestroyContext: context 0x08830FBC (31 frames, 0 dropped, 0 binning blocks added)
+  2245 textures: 24 GPU copies made at a draw, 0 before it (OGLES2_CCT_PISTORM_PREPARE_TEXTURE)
+  2246 timing: 31 jobs, each on average: 12811 us of CPU work before its flush, 30 us waiting for binning, 631 us for the render
+  2247 timing: and in each flush 225 us building the render list, 98 us for the CPU cache before the GPU, 276 us after
+  2248 timing: 27 swaps, 20141 us from one to the next on average, 4 us of it presenting
+  2249 timing: per frame 1 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)
+  2250 close (count 28)
+  2251 open (count 29)
+  2252 display: render bitmap at 0x0A3BEEC4, 1024 bytes a row: in memory the GPU reaches
+  2253 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  2254 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  2255 display: application bitmap, 256x128, BGRA
+  2256 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  2257 aglCreateContext2: context 0x08830FBC, 256x128
+  2258 glLinkProgram: OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4p (5 variants, 952 bytes of code)
+  2259 glLinkProgram: OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4p (5 variants, 632 bytes of code)
+  2260 framebuffer 1 is not complete (0x8CD7): nothing drawn or read (logged once)
+  2261 job: frame 1: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+  2262 job: frame 2: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+  2263 job: the display's bitmap (0x0A3BEEC4) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  2264 draw: program b5dddc8cd309fdea4d334b4b: 17 variants for other draws (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2265 compiler: program compiled in 60 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  2266 draw: program b5dddc8cd309fdea4d334b4b: 18 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2267 compiler: program compiled in 60 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  2268 draw: program b5dddc8cd309fdea4d334b4b: 20 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2269 compiler: program compiled in 60 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  2270 draw: program b5dddc8cd309fdea4d334b4b: 21 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2271 compiler: program compiled in 60 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  2272 draw: program b5dddc8cd309fdea4d334b4b: 23 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2273 texture 1: 64x64, 2 levels stored at +0x1000 +0x0 +0x0 ... (T), bus 0xC9124000
+  2274 texture 1: 64x64, 7 levels stored at +0x2000 +0x1000 +0xC00 ... (T), bus 0xC912B000
+  2275 glCopyTexSubImage2D: copies from a framebuffer object drawn by the GPU (the first: 32x32)
+  2276 framebuffer 1: tile pools of its own for 512x512
+  2277 aglDestroyContext: context 0x08830FBC: freeing
+  2278 device: context freed, 0 bytes of GPU memory still in use
+  2279 aglDestroyContext: context 0x08830FBC (108 frames, 0 dropped, 0 binning blocks added)
+  2280 timing: 108 jobs, each on average: 4094 us of CPU work before its flush, 35 us waiting for binning, 512 us for the render
+  2281 timing: and in each flush 176 us building the render list, 77 us for the CPU cache before the GPU, 82 us after
+  2282 timing: 43 swaps, 16059 us from one to the next on average, 4 us of it presenting
+  2283 timing: per frame 2 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)
+  2284 close (count 28)
+  2285 open (count 29)
+  2286 display: render bitmap at 0x0A42E644, 1280 bytes a row: in memory the GPU reaches
+  2287 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  2288 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  2289 display: application bitmap, 320x240, BGRA
+  2290 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  2291 aglCreateContext2: context 0x08830FBC, 320x240
+  2292 glLinkProgram: OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4p (5 variants, 952 bytes of code)
+  2293 draw: program b5dddc8cd309fdea4d334b4b: 23 variants for other draws (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2294 job: frame 1: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+  2295 job: the display's bitmap (0x0A42E644) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  2296 job: frame 2: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+  2297 compiler: program compiled in 140 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  2298 draw: program b5dddc8cd309fdea4d334b4b: 24 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2299 compiler: program compiled in 60 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  2300 draw: program b5dddc8cd309fdea4d334b4b: 25 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2301 compiler: program compiled in 60 ms, OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k
+  2302 draw: program b5dddc8cd309fdea4d334b4b: 26 variants for other draws, compiled (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2303 draw: program e8234044d8ebaae6b81cfddb: 9 variants for other draws (OGLES2Cache:B925966D/e/e8234044d8ebaae6b81cfddb.vc4k)
+  2304 compiler: program compiled in 20 ms, OGLES2Cache:B925966D/e/e8234044d8ebaae6b81cfddb.vc4k
+  2305 draw: program e8234044d8ebaae6b81cfddb: 10 variants for other draws, compiled (OGLES2Cache:B925966D/e/e8234044d8ebaae6b81cfddb.vc4k)
+  2306 aglDestroyContext: context 0x08830FBC: freeing
+  2307 device: context freed, 0 bytes of GPU memory still in use
+  2308 aglDestroyContext: context 0x08830FBC (118 frames, 0 dropped, 0 binning blocks added)
+  2309 timing: 118 jobs, each on average: 4299 us of CPU work before its flush, 31 us waiting for binning, 1232 us for the render
+  2310 timing: and in each flush 294 us building the render list, 90 us for the CPU cache before the GPU, 204 us after
+  2311 timing: 118 swaps, 6262 us from one to the next on average, 9 us of it presenting
+  2312 timing: per frame 1 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)
+  2313 close (count 28)
+  2314 open (count 29)
+  2315 display: render bitmap at 0x0A3BEEC4, 1024 bytes a row: in memory the GPU reaches
+  2316 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  2317 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  2318 display: application bitmap, 256x128, BGRA
+  2319 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  2320 aglCreateContext2: context 0x08830FBC, 256x128
+  2321 glLinkProgram: OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4p (5 variants, 632 bytes of code)
+  2322 glLinkProgram: OGLES2Cache:B925966D/f/fefb2ddbea600443ecbddbd7.vc4p (5 variants, 864 bytes of code)
+  2323 draw: program 1656c863a995438bf1702079: 10 variants for other draws (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2324 job: frame 1: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+  2325 job: the display's bitmap (0x0A3BEEC4) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  2326 job: frame 2: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+  2327 compiler: program compiled in 60 ms, OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k
+  2328 draw: program 1656c863a995438bf1702079: 11 variants for other draws, compiled (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2329 compiler: program compiled in 20 ms, OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k
+  2330 draw: program 1656c863a995438bf1702079: 12 variants for other draws, compiled (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2331 compiler: program compiled in 60 ms, OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k
+  2332 draw: program 1656c863a995438bf1702079: 13 variants for other draws, compiled (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2333 compiler: program compiled in 80 ms, OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k
+  2334 draw: program 1656c863a995438bf1702079: 14 variants for other draws, compiled (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2335 compiler: program compiled in 80 ms, OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k
+  2336 draw: program 1656c863a995438bf1702079: 15 variants for other draws, compiled (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2337 compiler: program compiled in 20 ms, OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k
+  2338 draw: program 1656c863a995438bf1702079: 16 variants for other draws, compiled (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2339 texture 1: 64x64, 7 levels stored at +0x2000 +0x1000 +0xC00 ... (T), bus 0xC912B000
+  2340 texture 1 sampled while incomplete or not stored: it reads black (logged once a texture)
+  2341 texture 1: 64x64, 7 levels stored at +0x2000 +0x1000 +0xC00 ... (T), bus 0xC912B000
+  2342 compiler: program compiled in 40 ms, OGLES2Cache:B925966D/f/fefb2ddbea600443ecbddbd7.vc4k
+  2343 draw: program fefb2ddbea600443ecbddbd7: 4 variants for other draws, compiled (OGLES2Cache:B925966D/f/fefb2ddbea600443ecbddbd7.vc4k)
+  2344 texture 1 changed after a draw used it in the same frame: renamed (logged once)
+  2345 compiler: program compiled in 40 ms, OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k
+  2346 draw: program 1656c863a995438bf1702079: 17 variants for other draws, compiled (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2347 draw: program e8234044d8ebaae6b81cfddb: 10 variants for other draws (OGLES2Cache:B925966D/e/e8234044d8ebaae6b81cfddb.vc4k)
+  2348 job: 4x MSAA: the samples kept across a mid-frame flush, 524288 bytes
+  2349 glCopyTexSubImage2D: copies from the default framebuffer drawn by the GPU (the first: 4x1)
+  2350 aglDestroyContext: context 0x08830FBC: freeing
+  2351 device: context freed, 0 bytes of GPU memory still in use
+  2352 aglDestroyContext: context 0x08830FBC (31 frames, 0 dropped, 0 binning blocks added)
+  2353 textures: 24 GPU copies made at a draw, 0 before it (OGLES2_CCT_PISTORM_PREPARE_TEXTURE)
+  2354 timing: 31 jobs, each on average: 18449 us of CPU work before its flush, 30 us waiting for binning, 592 us for the render
+  2355 timing: and in each flush 377 us building the render list, 78 us for the CPU cache before the GPU, 158 us after
+  2356 timing: 27 swaps, 25533 us from one to the next on average, 4 us of it presenting
+  2357 timing: per frame 1 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)
+  2358 close (count 28)
+  2359 open (count 29)
+  2360 display: render bitmap at 0x0A3BEEC4, 1024 bytes a row: in memory the GPU reaches
+  2361 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+  2362 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+  2363 display: application bitmap, 256x128, BGRA
+  2364 aglCreateContext2: the colour preserved by aglSwapBuffers (the default for an application's bitmap)
+  2365 aglCreateContext2: context 0x08830FBC, 256x128
+  2366 glLinkProgram: OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4p (5 variants, 952 bytes of code)
+  2367 glLinkProgram: OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4p (5 variants, 632 bytes of code)
+  2368 framebuffer 1 is not complete (0x8CD7): nothing drawn or read (logged once)
+  2369 job: frame 1: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+  2370 draw: program 1656c863a995438bf1702079: 17 variants for other draws (OGLES2Cache:B925966D/1/1656c863a995438bf1702079.vc4k)
+  2371 job: frame 2: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+  2372 job: the display's bitmap (0x0A3BEEC4) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+  2373 draw: program b5dddc8cd309fdea4d334b4b: 26 variants for other draws (OGLES2Cache:B925966D/b/b5dddc8cd309fdea4d334b4b.vc4k)
+  2374 job: 4x MSAA: the samples kept across a mid-frame flush, 524288 bytes
+  2375 texture 1: 64x64, 2 levels stored at +0x1000 +0x0 +0x0 ... (T), bus 0xC912B000
+  2376 texture 1: 64x64, 7 levels stored at +0x2000 +0x1000 +0xC00 ... (T), bus 0xC912B000
+  2377 glCopyTexSubImage2D: copies from a framebuffer object drawn by the GPU (the first: 32x32)
+  2378 framebuffer 1: tile pools of its own for 512x512
+  2379 aglDestroyContext: context 0x08830FBC: freeing
+  2380 device: context freed, 0 bytes of GPU memory still in use
+  2381 aglDestroyContext: context 0x08830FBC (108 frames, 0 dropped, 0 binning blocks added)
+  2382 timing: 108 jobs, each on average: 1016 us of CPU work before its flush, 31 us waiting for binning, 525 us for the render
+  2383 timing: and in each flush 225 us building the render list, 75 us for the CPU cache before the GPU, 78 us after
+  2384 timing: 43 swaps, 7345 us from one to the next on average, 5 us of it presenting
+  2385 timing: per frame 2 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)

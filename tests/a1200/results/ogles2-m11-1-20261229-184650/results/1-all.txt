@@ -1,0 +1,50 @@
+m11_ext: $VER: ogles2.library 1.99 (15.12.2026) s9bsync work-b18271c PiStorm Pi 4 (V3D 4.2) and Pi 3 (VC4)
+PASS: vao: listed, its functions found
+PASS: vao: names, an object once bound, the binding asked for
+PASS: vao: eight objects and object 0 drawn in turn
+PASS: vao: a bind changes the arrays and the element buffer, nothing else
+PASS: vao: errors, the bound object deleted
+PASS: vao: deleted buffers stay while an object uses them
+PASS: vao: prepared, given other buffers, cleared by a rectangle
+PASS: vao: buffers freed with their last object (7 KB less now), 100,000 binds in 140 ms
+PASS: vao: the context's end returns the memory (280 bytes less)
+PASS: debug: listed, its functions found
+PASS: debug: output off, its limits
+PASS: debug: each error a message to the callback
+PASS: debug: without a callback the log, an inserted message
+PASS: debug: groups, filters by kind and by number
+PASS: debug: the log full, 64 groups, errors
+PASS: debug: labels on the seven kinds of object, cut, taken off
+PASS: debug: labels in two contexts that share
+PASS: debug: labels gone with their objects, errors
+PASS: debug: the contexts' end returns the memory (2224 bytes less)
+PASS: unpack: listed
+PASS: unpack: the parameters kept, wrong ones refused
+PASS: unpack: RGBA8, 16 boxes as an image and as a part
+PASS: unpack: BGRA8, 16 boxes as an image and as a part
+PASS: unpack: RGB8, 16 boxes as an image and as a part
+PASS: unpack: LUMINANCE_ALPHA, 16 boxes as an image and as a part
+PASS: unpack: LUMINANCE, 16 boxes as an image and as a part
+PASS: unpack: ALPHA, 16 boxes as an image and as a part
+PASS: unpack: 565, 16 boxes as an image and as a part
+PASS: unpack: 4444, 16 boxes as an image and as a part
+PASS: unpack: 5551, 16 boxes as an image and as a part
+PASS: unpack: float RGBA, 16 boxes as an image and as a part
+PASS: unpack: half-float RGB, 16 boxes as an image and as a part
+PASS: unpack: a copy from the framebuffer does not take them
+PASS: map: listed, its functions found
+PASS: map: static buffers changed 24 times
+PASS: map: dynamic buffers changed 24 times
+PASS: map: static buffers changed 24 times, the job given to the GPU before
+PASS: map: dynamic buffers changed 24 times, the job given to the GPU before
+PASS: map: errors, the pointer, OES_mapbuffer beside it
+PASS: multi: listed, its functions found
+PASS: multi: glMultiDrawArraysEXT, some empty
+PASS: multi: glMultiDrawElementsEXT, 8-bit indices in a buffer
+PASS: multi: glMultiDrawElementsEXT, 8-bit indices in memory
+PASS: multi: glMultiDrawElementsEXT, 16-bit indices in a buffer
+PASS: multi: glMultiDrawElementsEXT, 16-bit indices in memory
+PASS: multi: glMultiDrawElementsEXT, 32-bit indices in a buffer
+PASS: multi: glMultiDrawElementsEXT, 32-bit indices in memory
+PASS: multi: errors, no draws at all
+48 checks, 0 failed (7120 ms)

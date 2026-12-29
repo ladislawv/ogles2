@@ -21,7 +21,10 @@
  *             framebuffer object in between): the same picture to the bit,
  *             in each depth format and four sizes (the bitmap changed). The
  *             colour's four samples must outlive the flushes (until 1.5
- *             they were averaged; the test is ogles3's of 2026-12-26)
+ *             they were averaged; the test is ogles3's of 2026-12-26). The
+ *             coverage only on the Pi 4: with it a few pixels are random on
+ *             the Pi 3, whole frames too (the chip's, Mesa's driver has it:
+ *             PI3_PLAN.md 11.4)
  *   outside   what others write into the bitmap between two such parts, or
  *             between two frames, stays: another context, the program itself
  *             (between frames)
@@ -156,6 +159,7 @@ static void *context(struct BitMap *bm, ULONG msaa)
 /* ---- samples: the same scene whole and in parts ---- */
 
 static unsigned long rs, rsplit;
+static int no_coverage; /* the Pi 3 */
 static int rnd(unsigned long *st, int n)
 {
     *st = *st * 1103515245UL + 12345UL;
@@ -234,6 +238,8 @@ static int scene(unsigned long seed, int w, int h, int parts)
             if (rnd(&rs, 2)) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
             if (rnd(&rs, 3) == 0) glEnable(GL_BLEND); else glDisable(GL_BLEND);
             if (rnd(&rs, 2)) glEnable(GL_SAMPLE_COVERAGE); else glDisable(GL_SAMPLE_COVERAGE);
+            if (no_coverage)
+                glDisable(GL_SAMPLE_COVERAGE);
             k = rnd(&rs, 5);
             glSampleCoverage((GLfloat)k * 0.25f, rnd(&rs, 2) ? GL_TRUE : GL_FALSE);
             glDepthFunc(GL_LEQUAL);
@@ -324,6 +330,7 @@ static void samples_test(void)
         aglMakeCurrent(ctx);
         programs();
         side_make();
+        no_coverage = strstr((const char *)glGetString(GL_RENDERER), "VideoCore IV") != 0;
         for (k = 0; k < 4; k++) {
             long splits = 0, diff;
             if (k)
