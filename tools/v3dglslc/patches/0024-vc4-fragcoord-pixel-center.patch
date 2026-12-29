@@ -1,0 +1,20 @@
+ogles2: gl_FragCoord at the pixel's centre on vc4 (docs/PI3_PLAN.md §11.4,
+2026-12-29). The hardware's pixel coordinates (QFILE_FRAG_X, _Y) are whole
+numbers, and emit_fragcoord_input hands them on as they are, but the screen
+says that they are the centres (x + 0.5): Mesa then adds nothing, and
+gl_FragCoord.xy is 0.0, 0.0 at the first pixel instead of 0.5, 0.5 (1.0 for y
+where it is flipped). Said as it is, the state tracker's
+nir_lower_wpos_ytransform adds the half. Only fragment shaders that read
+gl_FragCoord.xy change (an addition each).
+
+--- a/src/gallium/drivers/vc4/vc4_screen.c
++++ b/src/gallium/drivers/vc4/vc4_screen.c
+@@ -185,7 +185,7 @@ vc4_init_screen_caps(struct vc4_screen *screen)
+                 vc4_has_feature(screen, DRM_VC4_PARAM_SUPPORTS_FIXED_RCL_ORDER);
+ 
+         caps->fs_coord_origin_upper_left = true;
+-        caps->fs_coord_pixel_center_half_integer = true;
++        caps->fs_coord_pixel_center_integer = true;
+         caps->fs_face_is_integer_sysval = true;
+ 
+         caps->mixed_framebuffer_sizes = true;
