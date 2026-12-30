@@ -4,14 +4,11 @@ OpenGL ES 2.0 for AmigaOS 3 on the PiStorm's GPU under Emu68: V3D 4.2 (Raspberry
 
 **Read first:** [`CONTRIBUTING.md`](CONTRIBUTING.md) (the handbook: build machine, building,
 testing on the Amiga, conventions, traps) and [`docs/DEVELOPMENT_PLAN.md`](docs/DEVELOPMENT_PLAN.md)
-§13 (status; its "Next" list is the work queue). This repository (`ogles2pi3`) adds the
-Raspberry Pi 3 and Zero 2 W (VideoCore IV, the same chip) to `ogles2`: one `ogles2.library` and one `v3dglslc` for the Pi 4
-(V3D 4.2) and the Pi 3. For that work read [`docs/PI3_PLAN.md`](docs/PI3_PLAN.md) first; its §10
-is the work queue, and starts with where it stands and what is next. Work on branch
-**`main`** (`ogles2pi3-beta` until 2026-12-30; `main_old` is the `main` before it, no work goes there);
-the release is 1.5. `ogles2`'s `main` is a copy of this
-one since 2026-12-30 (1.5; its own old `main`, 1.3.3, is `main_old` there); later work is pushed to `ogles2` only when the
-owner says so. The Pi 4 must keep
+§13 (status; its "Next" list is the work queue). One `ogles2.library` and one `v3dglslc` serve
+the Pi 4 (V3D 4.2) and the Pi 3 and Zero 2 W (VideoCore IV, the same chip). The Pi 3's plan is
+[`docs/PI3_PLAN.md`](docs/PI3_PLAN.md): its §10 is the work queue, and starts with where it stands and what is
+next. Work on branch **`main`** of `ladislawv/ogles2` (`main_old` is 1.3.3's, no work goes there); the release is 1.5.
+The Pi 3 work was done in `ladislawv/ogles2pi3`, archived since 2026-12-30: nothing is pushed there. The Pi 4 must keep
 behaving as release 1.3.3 (PI3_PLAN §5.1).
 
 ## Build machine

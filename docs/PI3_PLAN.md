@@ -1294,8 +1294,8 @@ Everything that can run here runs here first (the developer, 2026-11-03).
 
 ## 10. Status and next steps
 
-**Where it stands, for whoever picks it up (2026-12-30):** work on branch **`main`** (`ogles2pi3-beta` until this day, renamed on
-GitHub too; `main_old` is the old `main`, all of it contained in the new one). The newest release is **1.5** (tag `v1.5`, 2026-12-30), the
+**Where it stands, for whoever picks it up (2026-12-30):** work on branch **`main`** of `ladislawv/ogles2` (in
+`ogles2pi3`, now archived, `ogles2pi3-beta` until this day; `main_old` is 1.3.3's). The newest release is **1.5** (tag `v1.5`, 2026-12-30), the
 first full one for both cards (PD12).
 
 - **Both cards work** with one library (1.5) and one compiler. dEQP-GLES2's must-pass list with the 16 cases in 4x MSAA, 17,181: the Pi 4
@@ -1317,9 +1317,10 @@ first full one for both cards (PD12).
 1. Reports about 1.5, as they come.
 2. **The station's `LIBS:`** has a library 1.5 of 2026-12-10 ("1.5-beta2") and a compiler of 2026-12-02: 1.5 can be installed there then
    (`Execute Install-ogles2 ALL`). Until then test with a library built as 1.99 (CONTRIBUTING.md, "Traps").
-3. **P7: into `ogles2`, done by the owner's word (2026-12-30):** `ogles2`'s `main` is this repository's (26daa58, release 1.5), its own old one
-   (bcb3e76, 1.3.3, all of it contained here) is `main_old` there. An exact copy: the build root stays `~/ogles2-build-pi3`, and the texts name
-   `ogles2pi3`'s release. `ogles2` has the release `v1.5` too, with the same files. Later work goes there when the owner says so.
+3. **P7: into `ogles2`, done by the owner's word (2026-12-30):** `ogles2`'s `main` took over this work (26daa58, release 1.5, published there
+   with the same files); its own old one (bcb3e76, 1.3.3, all of it contained here) is `main_old`. **`ogles2pi3` is archived the same day,** with a
+   page that points to `ogles2`; it keeps the betas, and the ReadMes inside 1.5's archives name it as the source's address, so it must not be
+   deleted (the next archives name `ogles2`). The build root stays `~/ogles2-build-pi3`.
 4. Optional: the Pi 3's own vsync on the HVS's counter ("Plan: ogles3's vsync fix", step 3, postponed; `WaitBOVP` works: 60 fps,
    about one refresh in 30 s missed); preserved pictures loaded by the GPU on the Pi 4 too, and `Buffers auto` on the Pi 3 (§11.4);
    Mesa's mipmap picture for `vc4_draw` (the Pi 3 under Linux, §6); the A1200 leaving the network on the Pi 3 card, three times since

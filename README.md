@@ -82,11 +82,12 @@ are built exactly this way: they carry both sets and run on either Pi with no co
 installed.
 
 **Getting it.** The archives are in [`release/dist/`](release/dist/) and on the
-[`v1.5` release](https://github.com/ladislawv/ogles2pi3/releases/tag/v1.5). To
+[`v1.5` release](https://github.com/ladislawv/ogles2/releases/tag/v1.5). To
 just try it, take `ogles2-1.5-demos.lha`: unpack it, open the drawer and double-click a
 demo. Nothing needs installing. Please report what goes wrong, with the library's log
 (`release/ReadMe`, "Logging"). 1.3.3, the last release for the Pi 4 alone, is in the tag `v1.3.3`;
-the branch `main_old` is this repository's `main` before 1.5.
+the branch `main_old` is this repository's `main` before 1.5. The betas of 1.4 and 1.5 are in the archived
+[ogles2pi3](https://github.com/ladislawv/ogles2pi3/releases), where the Pi 3 work was done.
 
 ## Why it matters
 

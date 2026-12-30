@@ -21,17 +21,17 @@ is built by `release/build_release.sh`. What is left (publishing the release; th
 station's large-reply stall, postponed) is in §13's "Next" list.
 [`CLAUDE.md`](CLAUDE.md) has the short version for an AI agent.
 
-This repository (`ogles2pi3`) adds the Raspberry Pi 3 and Zero 2 W (VideoCore IV, one chip) beside the Pi 4: its plan
+The Raspberry Pi 3 and Zero 2 W (VideoCore IV, one chip) came beside the Pi 4 with 1.4 and 1.5: their plan
 and status are [`docs/PI3_PLAN.md`](docs/PI3_PLAN.md): §10 starts with where it stands and what
-is next. The branch to work on is `main` (`ogles2pi3-beta` until 2026-12-30; `main_old` is the `main` before it, at
-1.4-beta1): `git clone`, `git submodule update --init`. Testing with the Pi 3 card: "The Pi 3 card and the amigent station" below.
+is next. The branch to work on is `main` of `ladislawv/ogles2` (`main_old` is 1.3.3's): `git clone`, `git submodule update --init`.
+The Pi 3 work was done in the repository `ogles2pi3`, archived since 2026-12-30; the betas are there. Testing with the Pi 3 card: "The Pi 3 card and the amigent station" below.
 
 ## Setting up a build machine
 
 Ubuntu 24.04, natively or in WSL on Windows. The repository can live anywhere (also on a
-Windows drive, `/mnt/c/...`); the build output goes to `~/ogles2-build-pi3` (in this
-repository, `ogles2pi3`: `~/ogles2-build` is the `ogles2` checkout's, and the two must not
-share a build directory; P7 of `docs/PI3_PLAN.md` returns to `~/ogles2-build`).
+Windows drive, `/mnt/c/...`); the build output goes to `~/ogles2-build-pi3` (the name is
+from the repository `ogles2pi3`: `~/ogles2-build` is a 1.3.3 checkout's, and the two must not
+share a build directory).
 
 1. The packages listed in [`dev/host-setup/README.md`](dev/host-setup/README.md).
 2. `bash dev/host-setup/build_tools.sh`: lha and vamos (minutes).
@@ -84,7 +84,7 @@ upstream ioquake3 into `~/ioq3-upstream`). `IOQ3_SRC` and `IOQ3_UP_SRC` point th
 of your own instead. Changes to those sources are patches in `ports/ioq3*/patches/`.
 The Quake III game data (`baseq3/pak*.pk3`, a retail copy) is only needed on the Amiga.
 
-**Access:** the repositories are public (`ogles2`, `ogles2pi3`, `ogles3`, `ioq3-amiga`, `amictl`) but for
+**Access:** the repositories are public (`ogles2`, `ogles2pi3` (archived), `ogles3`, `ioq3-amiga`, `amictl`) but for
 `amigent`, the Pi 3 station's fork; ask the owner to add you as a collaborator there, and to the
 others to push. Git inside WSL then needs your GitHub login, which it can take from Git for
 Windows' credential manager (one line, once):
@@ -180,7 +180,7 @@ program needs its VC4 variants compiled).
 
 ### The Pi 3 card and the amigent station
 
-The Pi 3 (VideoCore IV) work in this repository (`ogles2pi3`) is tested on the same A1200 with
+The Pi 3 (VideoCore IV) work is tested on the same A1200 with
 the Pi 3 card in the PiStorm; [`docs/PI3_PLAN.md`](docs/PI3_PLAN.md) §10 has where it stands
 and the work queue. Swapping the card means rebooting the Amiga. With the Pi 3 card:
 
