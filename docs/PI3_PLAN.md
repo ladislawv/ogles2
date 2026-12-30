@@ -2557,7 +2557,7 @@ were written on, read that section's "Another machine" first.
    - **Owed on the Pi 3 card still:** the upload package, `p5-1`, Quake III with `r_swapInterval 1` and
      destroyed against preserved.
 
-## 11. Plan: ogles3 1.1's work in this library (2026-12-28; steps 1 to 8 done, the Pi 3 card next)
+## 11. Plan: ogles3 1.1's work in this library (2026-12-28; steps 1 to 9 done, a short Pi 4 check next)
 
 ogles3 grew from this library's Pi 4 code. Its release 1.1 (December 2026) has fixes and speed work, made since November, in code
 that is still the same here. This section says what comes over, in which order, and how each part is checked. Only code was
@@ -3051,6 +3051,41 @@ since the Pi 4 card can say nothing about them.
   (`src/broadcom/ci/broadcom-rpi3-fails.txt`) has piglit's `sample-coverage` and `sample-alpha-to-coverage` with 2 and 4 samples, so
   Linux's driver very likely has it too. Alpha to coverage writes the same flags: to be expected there, not measured. `m6_msaa` leaves the
   coverage out of its random scenes on the Pi 3 now: 259 PASS. **For the next release's notes (known limits of the Pi 3).**
+- **dEQP-GLES2 whole: 17,165 cases and the 16 in 4x MSAA, 16 failures, all known, none new** (2026-12-29 and 30, `p6-deqp-20261229-1930.txt`,
+  `-2254.txt`; a plain build with the three fixes): `texture` 11, `clipping` 3, in 4x MSAA `multisample.depth` and
+  `.sample_coverage_invert`. No restart, no part twice. The first half ran while the Pi was short of voltage: two more cases of
+  `clipping.triangle_vertex.clip_three` failed there and the known one passed; with good power the family gave the known failure alone in
+  three runs. (Beta 3 cannot run this dEQP program: it asks for functions that are new since.)
+- **The voltage: cured by the owner (2026-12-29, 22:50):** ARM 1,200 MHz, V3D 300 MHz (250 before), core 1.300 V (1.200), `throttled 0x0`
+  through all of the night's runs; the VideoCore firmware is the same as before (1747225502). A part of 250 shader cases took 3 minutes, not 6.
+- **`glSampleCoverage`'s random pixels again with good power: the same** (11 to 139 differences in four repeats of a scene; none without it).
+- **Speed, beta 3 against the new library (2026-12-30, ARM 1,200 MHz and `throttled 0x0` before and after each part, one screen buffer):**
+
+  | | Beta 3 | New | |
+  |---|---|---|---|
+  | Quake III `four`, 640x480, 1,260 frames | 33.4, 33.4 fps | 36.6, 36.5, 36.7 fps | +10 % |
+  | gears, 1, full screen | 401, 403 fps | 508, 510 fps | +27 % |
+  | gears, 10, arrays, bitmap | 68.6, 68.6 fps | 106.6, 106.2 fps | +55 % |
+  | gears, 10, immediate, bitmap | 22.3, 22.4 fps | 23.6, 23.5 fps | +5 % |
+  | `drawbench`, 27 tests, geometric mean of the times | 1 | 0.73 | `draw_same` 56.5 -> 34.6 us |
+  | `scene_index_updates`, a draw | 254 us | 44 us | |
+  | `apibench`, 176 tests, geometric mean | 1 | 0.62 | |
+  | ETC1 1024x1024, `glCompressedTexImage2D` | 439 ms | 1.2 ms | first draw 90 -> 6 ms |
+
+  `ogles2-perf-1-20261230-004623` (three rounds). Slower: `glEnableVertexAttribArray` 497 -> 631 ns, `glVertexAttrib4f` 579 -> 632, `glBindBuffer`
+  852 -> 923, `buf_map64K` 2.2 -> 2.6 us. Quake III's first run with the new library gave 33.7 fps with one frame of 2.3 s: 146 programs
+  compiled, since the cache has a drawer for each compiler now. The two compilers' files live side by side: each library's second run
+  compiled none.
+- **Uniform streams (probe N) on the Pi 3:** Quake III 33.8 fps without them, 36.6 with; `draw_same` 47.8 us without, 34.6 with,
+  `scene_draw` 51.2 and 38.5 (`ogles2-perf-1-20261230-012429`): most of what this library gains in Quake III.
+- **Owed runs, done:** Quake III with `r_swapInterval 1`, destroyed 27.9 fps, preserved 12.6 (three buffers); `boing2026 TOUR` right after the
+  regression packages in one session, beta 3's archive (`beta-20261230-014522`): every example ran, linked from `shaders/`, freed its
+  memory; the crash of 2026-12-15 did not come back. The packages in that session passed again.
+- **Found, old, not begun: three screen buffers cost the Pi 3 a quarter of Quake III's speed,** and take away what this library gained
+  (the owner's own setting, `ENV:OGLES2/Buffers 3`): 27.9 fps without vsync, beta 3 27.8. The program waits 8 to 10 ms a frame for the render, 15 us
+  with one buffer, where the render overlaps the next frame's CPU work. Preserved, the CPU copies the shown picture into each frame's buffer,
+  44 ms at 640x480: 12.6 fps, beta 3 12.5. To look at: the render left to the flip task to wait for, and that copy done by the GPU.
+- **Step 9 is done but for the short check on the Pi 4 card** (shared code was touched: `texture.c`); then the merge into `ogles2pi3-beta`.
 
 ### 11.5 Not coming over
 
