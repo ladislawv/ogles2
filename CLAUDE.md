@@ -9,8 +9,9 @@ Raspberry Pi 3 and Zero 2 W (VideoCore IV, the same chip) to `ogles2`: one `ogle
 (V3D 4.2) and the Pi 3. For that work read [`docs/PI3_PLAN.md`](docs/PI3_PLAN.md) first; its §10
 is the work queue, and starts with where it stands and what is next. Work on branch
 **`main`** (`ogles2pi3-beta` until 2026-12-30; `main_old` is the `main` before it, no work goes there);
-the release is 1.5. The work goes into `ogles2` when the owner says
-so (P7, PI3_PLAN PD8); nothing is pushed to `ogles2` from here before that. The Pi 4 must keep
+the release is 1.5. `ogles2`'s `main` is a copy of this
+one since 2026-12-30 (1.5; its own old `main`, 1.3.3, is `main_old` there); later work is pushed to `ogles2` only when the
+owner says so. The Pi 4 must keep
 behaving as release 1.3.3 (PI3_PLAN §5.1).
 
 ## Build machine

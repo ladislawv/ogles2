@@ -1287,7 +1287,7 @@ Everything that can run here runs here first (the developer, 2026-11-03).
 - **PD11 (2026-12-28): ogles3 1.1's fixes and speed work come into this library** (§11), all of it written and
   tested with the Pi 4 card first; the runs on the Pi 3 card come last, together.
 - **PD12 (2026-12-30): the next release is a full one, 1.5, no beta,** from this repository; `ogles2pi3-beta` becomes `main`, and
-  the `main` before it (1.4-beta1, 429b11c) `main_old`. P7 (into `ogles2`) stays postponed.
+  the `main` before it (1.4-beta1, 429b11c) `main_old`. P7 (into `ogles2`): done the same day (§10).
 - **PD13 (2026-12-30): no dEQP run is made for this project any more,** not for a release either. The results of 2026-12-28 (Pi 4) and
   2026-12-29/30 (Pi 3) stand; the checks are the test packages, the pictures, the games and the archives. Older entries that ask for
   a dEQP pass no longer hold.
@@ -1317,9 +1317,9 @@ first full one for both cards (PD12).
 1. Reports about 1.5, as they come.
 2. **The station's `LIBS:`** has a library 1.5 of 2026-12-10 ("1.5-beta2") and a compiler of 2026-12-02: 1.5 can be installed there then
    (`Execute Install-ogles2 ALL`). Until then test with a library built as 1.99 (CONTRIBUTING.md, "Traps").
-3. **P7: into `ogles2`** (PD8, §8), **postponed by the owner (2026-11-07)**: merge this branch there (the build root back to
-   `~/ogles2-build`), check both cards again, then the release (`release/build_release.sh`, one library and one compiler for
-   both; no dEQP, PD13). Nothing is pushed to `ogles2` before the owner says so.
+3. **P7: into `ogles2`, done by the owner's word (2026-12-30):** `ogles2`'s `main` is this repository's (26daa58, release 1.5), its own old one
+   (bcb3e76, 1.3.3, all of it contained here) is `main_old` there. An exact copy: the build root stays `~/ogles2-build-pi3`, and the texts name
+   `ogles2pi3`'s release. `ogles2` has the release `v1.5` too, with the same files. Later work goes there when the owner says so.
 4. Optional: the Pi 3's own vsync on the HVS's counter ("Plan: ogles3's vsync fix", step 3, postponed; `WaitBOVP` works: 60 fps,
    about one refresh in 30 s missed); preserved pictures loaded by the GPU on the Pi 4 too, and `Buffers auto` on the Pi 3 (§11.4);
    Mesa's mipmap picture for `vc4_draw` (the Pi 3 under Linux, §6); the A1200 leaving the network on the Pi 3 card, three times since
