@@ -23,8 +23,8 @@ station's large-reply stall, postponed) is in §13's "Next" list.
 
 This repository (`ogles2pi3`) adds the Raspberry Pi 3 and Zero 2 W (VideoCore IV, one chip) beside the Pi 4: its plan
 and status are [`docs/PI3_PLAN.md`](docs/PI3_PLAN.md): §10 starts with where it stands and what
-is next. The branch to work on is `ogles2pi3-beta` (2026-12-15: released as 1.5-beta3; `main` is behind it):
-`git clone`, `git checkout ogles2pi3-beta`, `git submodule update --init`. Testing with the Pi 3 card: "The Pi 3 card and the amigent station" below.
+is next. The branch to work on is `main` (`ogles2pi3-beta` until 2026-12-30; `main_old` is the `main` before it, at
+1.4-beta1): `git clone`, `git submodule update --init`. Testing with the Pi 3 card: "The Pi 3 card and the amigent station" below.
 
 ## Setting up a build machine
 
@@ -134,13 +134,13 @@ script's `Ask`s: its commands' input is empty, which answers no to each). §13 h
 run. `bash tests/a1200/beta_run.sh` does the first through amigent on either card and checks
 the logs: every program linked from `Examples/shaders/`, nothing compiled (PI3_PLAN §10, 1.4-beta1).
 
-**Making a beta** (as 1.5-beta3, 22d7d60): commit the compiler's sources, build both compilers from that
+**Making a release** (as 1.5, or a beta as 1.5-beta3, 22d7d60): commit the compiler's sources, build both compilers from that
 commit (`build_m68k.sh`, `build_host.sh`; `build_release.sh` refuses others) and run `compare_vc4p.sh`,
 `compare_v3dp.sh` and `v42_unchanged.sh check`; set `OGLES2_RELEASE` and the date in
 `ogles2/ogles2_internal.h`; name the release in `README.md`, `release/ReadMe` (what is new, what was
 tested), `GettingStarted.txt` and `Install-ogles2`; `bash release/build_release.sh dist sdl`; test the
-archives on the Amiga; commit, tag (`git tag -a v<release>`), push, and make the GitHub pre-release with
-the files of `release/dist/`. GitHub only with the owner's word for it.
+archives on the Amiga; commit, tag (`git tag -a v<release>`), push, and make the GitHub release (a beta: a
+pre-release) with the files of `release/dist/`. GitHub only with the owner's word for it.
 
 ### The remote test station
 
@@ -162,6 +162,9 @@ stay on the LAN (do not forward port 6800). Ask the machine's owner before reboo
 changing its system files.
 
 ### dEQP and the PC compile bridge
+
+**No dEQP runs are made any more (the owner, 2026-12-30; PI3_PLAN PD13).** How it was run stays here for the record; the
+bridge serves every other package too.
 
 dEQP-GLES2's must-pass list runs on the Amiga as package `m7-1` (`tests/a1200/p2_deqp.sh`
 runs it a group at a time, with a summary beside the last run of each group). Its programs'

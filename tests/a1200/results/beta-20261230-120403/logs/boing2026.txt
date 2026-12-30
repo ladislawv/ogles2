@@ -1,0 +1,26 @@
+   144 close (count 0)
+   145 open (count 1)
+   146 display: render bitmap at 0x09BED13C, 2560 bytes a row: in memory the GPU reaches
+   147 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+   148 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+   149 display: application window, 640x480, BGRA
+   150 aglCreateContext2: the colour destroyed by aglSwapBuffers (the default)
+   151 aglCreateContext2: context 0x0831C9FC, 640x480
+   152 glLinkProgram: PROGDIR:shaders/b56f2c8490fb9919273d3526.vc4p (6 variants, 32128 bytes of code)
+   153 glLinkProgram: PROGDIR:shaders/5c2099f534924f5643bb4e21.vc4p (4 variants, 46312 bytes of code)
+   154 glLinkProgram: PROGDIR:shaders/869b8c574e15ca111268d3bb.vc4p (5 variants, 1704 bytes of code)
+   155 glLinkProgram: PROGDIR:shaders/25e2829ecb32c8c5720cf187.vc4p (5 variants, 1368 bytes of code)
+   156 glLinkProgram: PROGDIR:shaders/8e8e58e549d79085f8ad5002.vc4p (4 variants, 704 bytes of code)
+   157 glLinkProgram: PROGDIR:shaders/a96c30151df51cf156068de8.vc4p (5 variants, 3784 bytes of code)
+   158 job: frame 1: clear 3 load 0 store 2, depth 0xFFFFFF stencil 0
+   159 job: frame 2: clear 3 load 0 store 2, depth 0xFFFFFF stencil 0
+   160 texture 0 sampled while incomplete or not stored: it reads black (logged once a texture)
+   161 job: the display's bitmap (0x09BED13C) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+   162 aglDestroyContext: context 0x0831C9FC: freeing
+   163 device: context freed, 0 bytes of GPU memory still in use
+   164 aglDestroyContext: context 0x0831C9FC (1500 frames, 0 dropped, 0 binning blocks added)
+   165 static buffers: 6 GPU copies (an array's, the indices') made at a draw, 0 before it (OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY)
+   166 timing: 1500 jobs, each on average: 5638 us of CPU work before its flush, 24 us waiting for binning, 5843 us for the render
+   167 timing: and in each flush 164 us building the render list, 45 us for the CPU cache before the GPU, 9 us after
+   168 timing: 150 swaps, 70253 us from one to the next on average, 2289 us of it presenting
+   169 timing: per frame 19 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)

@@ -11,7 +11,7 @@ labels: bug
 
 
 **System**
-- Amiga model, PiStorm version, Raspberry Pi model (4B / CM4):
+- Amiga model, PiStorm version, Raspberry Pi model (4B, CM4, 3B, 3B+, 3A+, Zero 2 W):
 - Emu68 version:
 - AmigaOS version, RTG system (Picasso96 / CyberGraphX), screen mode and depth:
 - ogles2.library version (`Version LIBS:ogles2.library`) or commit:

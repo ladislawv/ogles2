@@ -1,5 +1,5 @@
-ogles2.library 1.5 beta 3 (release 1.5-beta3) for AmigaOS 3.x on PiStorm
-=========================================================================
+ogles2.library 1.5 for AmigaOS 3.x on PiStorm
+=============================================
 
 By Ladislav Vojnic (ladislawv), Aleksandar Vojnic (R-Typer)
 
@@ -13,15 +13,14 @@ PiStorm and Emu68.
 - The API is source-compatible with AmigaOS 4's ogles2.library: the
   GLES2 functions plus the agl* context calls.
 
-This is a beta. 1.4 beta 1 was the first release with the Raspberry
-Pi 3; on the Pi 4 the library passes the same tests with the same
-pictures as release 1.3.3. Please report what you find, with the log
-(see 11, "Logging").
+1.5 is the first full release for both Raspberry Pis. It follows 1.3.3,
+the last one for the Pi 4 alone, and the betas of 1.4 and 1.5. Please
+report what goes wrong, with the log (see 11, "Logging").
 
 Contents
 --------
-   1. New in the 1.5 betas
-   2. New in the 1.4 betas
+   1. New since 1.3.3
+   2. New since 1.5 beta 3
    3. Requirements
    4. The Raspberry Pi 3
    5. What is in this archive
@@ -37,125 +36,102 @@ Contents
   15. Credits
 
 
-1. New in the 1.5 betas
------------------------
-Beta 3:
-- Fixed, on a Pi 3 or Zero 2 W: some large shaders did not compile
-  ("cannot run this fragment shader"), or their program linked and drew
-  nothing. They need more registers than the GPU has when the compiler
-  reorders them; such a shader is now compiled once more in the order it
-  was written. All other shaders compile to the same code as before, on
-  both Pis. A shader that really needs too many values at once still
-  fails with the reason.
-- New is the shader compiler, LIBS:v3dglslc; the library works as beta
-  2's. Install both (see 6). The shaders compiled into OGLES2Cache:
-  stay; if a program that drew nothing on a Pi 3 still does, delete the
-  files in OGLES2Cache: once.
+1. New since 1.3.3
+------------------
+If you used a beta, most of this is known to you: see 2 for the rest.
 
-Beta 3 was tested on a Pi 3, the first time for a 1.5: dEQP-GLES2 as a
-whole with beta 2's compiler and its uniform_api group with the new one
-(1,267 of 1,267), the main regression tests, full screen with two and
-three buffers. On a Pi 4 the compiler's output is the same as before.
-
-Beta 2:
-- Fixed, on the Pi 4: while another program was using the GPU, a program
-  drawing with ogles2 could write over part of that program's GPU memory
-  (wrong pictures, a stall or a crash there). All earlier releases have
-  the fault. MiniGL programs and those with an older ogles2 or ogles3
-  can be used before and after ogles2 programs as before.
-  Scenes of many triangles are drawn about 1% slower (32,000 triangles:
-  430 instead of 434 fps); games run as fast as before.
-- The library is still version 1.5, as beta 1's: install this one (see
-  6), or an installed beta 1 is used instead, also by programs with a
-  newer beta in their own drawer.
-
-Beta 2 was tested on the Pi 4 (dEQP-GLES2 as a whole, the regression
-tests, Quake III, Doom 3, MiniGL after ogles2); one of dEQP's 17,181
-cases failed once and not again in 108 repeats.
-
-Beta 1:
-- Full screen without tearing, if you want it: double and triple
-  buffering for programs that open their own screen and for SDL2's full
-  screen. For the programs you have, switch it on with
+New:
+- The Raspberry Pi 3 (3B, 3B+, 3A+) and the Zero 2 W, with the same
+  library, compiler and programs as the Pi 4 (see 4).
+- Full screen without tearing: double and triple buffering for programs
+  that open their own screen and for SDL2's full screen. One buffer, as
+  before, is the default. For the programs you have, switch it on with
       SetEnv SAVE OGLES2/Buffers 3
   (on AmigaOS before 3.2: SetEnv OGLES2/Buffers 3, before starting the
-  program). SetEnv SAVE OGLES2/Buffers 1 turns it off again: one
-  buffer, as before, is the default.
-  Three buffers hold a program to the display's rate: on a Pi 4 and a
-  60 Hz display Quake III at 640 x 480 runs at 60 instead of 90 fps. A
-  slower program loses little: Doom 3 at 1280 x 720 runs 27.0 instead
-  of 27.5 fps, at 1920 x 1080 17.8 instead of 17.9.
+  program), and off with SetEnv SAVE OGLES2/Buffers 1. Three buffers
+  hold a program to the display's rate; one slower than that loses
+  little (Doom 3 on a Pi 4 at 1280 x 720: 27.0 instead of 27.5 fps).
+  On a Pi 4 "auto" starts with one buffer and goes to three once one
+  would tear.
   Use VideoCore.card 2.0 or later: with older ones the CPU waits busily
   for each new picture. Programs in a window, and SDL3's full screen,
   keep one buffer. Doom 3 uses the library in its own drawer: for this
   one, SetEnv D3_OGLES2 system.
-- OGLES2/Buffers auto starts with one buffer and goes to three once one
-  would tear (Pi 4, VideoCore.card 2.0 and gic400.library 1.3 or later;
-  elsewhere it stays at one).
-- Programmers: the tag OGLES2_CCT_PISTORM_BUFFERS (see ogles2.doc).
-- The library's version is 1.5 (the 1.4 betas were all 1.4), so a
-  program that brings it uses it instead of an installed 1.4 (see 7).
-  The shader compiler is unchanged since 1.4 beta 2; the shaders
-  compiled into OGLES2Cache: stay.
+- Five more extensions, 38 now: vertex array objects, sub-rectangles in
+  uploads, mapping a part of a buffer, several draws in a call, and
+  KHR_debug (see SDK/doc/ogles2.doc).
+- ETC1 textures stay compressed: an eighth of the memory, and loaded at
+  once instead of being decoded first.
 
-Beta 1 was tested on the Pi 4 (the tests of the buffers, the main
-regression tests, Doom 3, Quake III).
+Faster:
+- Draws, uniforms, uploads and read-backs, on both Pis. Quake III's
+  timedemo at 640 x 480 (one buffer) against 1.5 beta 3: 131 instead of
+  126 fps on a Pi 4, 36.6 instead of 33.4 on a Pi 3; with three buffers
+  on a Pi 3 34.9 instead of 26.0. A game that draws many small meshes, or
+  changes buffers and textures while it runs, gains more.
+- 16-bit textures (RGB565, RGB5_A1, RGBA4) upload as fast per byte as
+  RGBA8.
+- Full screen on a Pi 4: the last picture is no longer read back into the
+  GPU at a frame's start.
 
+Fixed:
+- While another program was using the GPU of a Pi 4, a program drawing
+  with ogles2 could write over part of that program's GPU memory (wrong
+  pictures, a stall or a crash there).
+- On a Pi 4 GPU memory was lost until the next reboot when a program
+  replaced more than 128 buffers or textures in one frame.
+- 4x antialiasing: edges came out wrong in a frame that a program reads
+  from, flushes, or interrupts to draw into a framebuffer object.
+- Vsync on a Pi 4 skipped a refresh now and then; other tasks run now
+  while a program waits for it.
+- An ETC1 level given anew after a draw stayed the old one.
 
-2. New in the 1.4 betas
------------------------
-Beta 4:
-- After aglSwapBuffers the picture in a window or on a screen is no
-  longer read back into the GPU at the start of the next frame (EGL's
-  "buffer destroyed", as on phones). A program that draws every pixel
-  of each frame without clearing, as Quake III does, saves that read:
-  on a Pi 4, Quake III at 1920 x 1080 runs 65.7 instead of 60.3 fps (at
-  640 x 480 as before). A program drawn into its own bitmap keeps its
-  picture as before. If a program that draws only part of the screen
-  over its last frame now shows garbage around what it draws:
+Changed, to know about:
+- After aglSwapBuffers the picture in a window or on a screen is
+  undefined (EGL's "buffer destroyed", as on phones). If a program that
+  draws only part of the screen over its last frame now shows garbage
+  around what it draws:
       SetEnv OGLES2/SwapPreserve 1
   before starting it (its author can ask for the picture to be kept
   with the tag OGLES2_CCT_PISTORM_SWAP_BEHAVIOR; see ogles2.doc).
+- Compiled shaders are kept in a drawer for each compiler. So every
+  program compiles its shaders once more after this update: its first
+  start takes seconds longer, about half a minute for the largest we
+  have seen.
+- Programs built with this SDK need this library: it has 19 functions
+  that 1.3, 1.4 and the 1.5 betas lack. Programs built before run with it
+  as they are.
 
-Beta 4's change was tested on the Pi 4 (the regression tests, the
-test programs' pictures, SDL2 and SDL3, Quake III); it has not run
-on a Pi 3 yet.
 
-Beta 3:
-- 16-bit textures (RGB565, RGB5_A1, RGBA4) upload as fast per byte as
-  RGBA8, where they took four times as long. On a Pi 4, 64 textures of
-  256 x 256 take 36 ms instead of 199 with glTexSubImage2D (RGBA8:
-  57 ms), and 47 ms instead of 124 with glTexImage2D. Their texels are
-  kept as the program gives them, without the 32-bit copy, until
-  something needs one. On the Pi 3 the texture is written to the GPU a
-  block at a time.
-- Vsync on the Pi 4: the swap sleeps until just before the display's
-  next refresh, read from the display's own frame counter, instead of
-  polling for the last line. A frame that is ready in time is no longer
-  held back a whole refresh now and then (in 30 seconds about 10
-  skipped refreshes before, 0 or 1 now), and other tasks run while a
-  program waits. On the Pi 3 the wait is as before.
+2. New since 1.5 beta 3
+-----------------------
+From section 1: the five extensions, ETC1 kept compressed, the speed,
+the drawer for each compiler, and the fixes of the lost GPU memory, of 4x
+antialiasing and of ETC1. The library's version is 1.5 as the betas'
+was: install this one, or a beta in LIBS: goes on being used. Its date
+tells them apart (Version LIBS:ogles2.library FILE FULL).
 
-Beta 3's changes were tested on the Pi 4 (dEQP-GLES2's texture and fbo
-groups, the regression tests, Quake III: as fast as beta 2); they have
-not run on a Pi 3 yet.
+Also new:
+- Programmers can have a texture or a mesh prepared ahead of its first
+  draw, behind a loading screen for instance: the tags
+  OGLES2_CCT_PISTORM_PREPARE_TEXTURE and _PREPARE_VERTEX_ARRAY for
+  aglSetParams2. OGLES2OpenVersion() asks for a version and revision.
+- T:ogles2.log is kept to 256 KB (see 11).
+- With two or three buffers the first frame could show pieces of what
+  was on the screen before. Fixed.
+- glIsRenderbuffer was wrong in a context that shares objects and had no
+  framebuffer object of its own yet. Fixed.
+- OGLES2/Buffers auto works with VideoCore.card 1.20 and later for
+  RGB2RTG.
 
-Beta 2:
-- On a Pi 3 or Zero 2 W, programs whose shaders are compiled on the
-  Amiga work again. Beta 1 shipped a shader compiler older than its
-  library: it refused every such program ("the program binary could not
-  be written"). The library now also retries without its link hints if
-  a compile fails, and the compiler writes its reason into the log. A
-  shader too large for the Pi 3's GPU now fails with that reason instead
-  of linking with nothing to draw with.
-- Faster: index data from static buffers is no longer copied at every
-  draw (Quake III's timedemo on a Pi 4: 88 to 91 fps); on the Pi 4 a
-  framebuffer object's job is queued on the GPU behind the screen's; on
-  the Pi 3 the CPU no longer waits for the GPU's binning pass.
-
-Beta 2's changes were tested on the Pi 4; on the Pi 3 the compiler fix
-was checked with the Amiga's compiler on a PC, and the rest has not run
-on a Pi 3 yet.
+Fixed on the Pi 3 and Zero 2 W:
+- gl_FragCoord was half a pixel off. This is in the shader compiler: do
+  install the new one.
+- Nothing was drawn into RGBA4 and RGB5_A1 textures.
+- Drawing into a smaller mipmap level of a texture whose size is no
+  power of two put its rows in the wrong places.
+- A frame with very many triangles stood still until the program's next
+  one: for ever in a program that draws once and waits.
 
 
 3. Requirements
@@ -175,9 +151,8 @@ and 3A+, and to the Raspberry Pi Zero 2 W, which has the Pi 3's chip.
 Their CPUs run at 1.2 GHz (3B), 1.4 GHz (3B+, 3A+) and 1.0 GHz
 (Zero 2 W); the figures below are the 3B's.
 
-  Speed          Quake III's timedemo about 33 fps (89 on a Pi 4 at
-                 2.2 GHz), glmark2 70: the GPU is older and Emu68
-                 slower
+  Speed          Quake III's timedemo about 36 fps (131 on a Pi 4):
+                 the GPU is older and Emu68 slower
   Textures and   up to 2048 x 2048 (4096 on the Pi 4)
   framebuffers
   Vertex         8 (16 on the Pi 4)
@@ -188,6 +163,10 @@ this GPU, so a program needs a shader "variant" for each combination of
 them it draws with. The compiler makes them as the program draws (each
 new combination once, then kept in OGLES2Cache: as a .vc4k file), or
 the program ships them (see 9).
+
+Known limit: with 4x antialiasing, glSampleCoverage and
+GL_SAMPLE_ALPHA_TO_COVERAGE can leave a few random pixels at the edges
+they make. Antialiasing without them is not affected.
 
 Programs and their shaders are the same source for both Pis; the
 binaries are not: a .v3dp file is the Pi 4's, a .vc4p file (with its
@@ -203,7 +182,7 @@ binaries are not: a .v3dp file is the Pi 4's, a .vc4p file (with its
   Examples/            four programs with their compiled shaders (see 10)
   SDK/                 headers, import libraries, documentation and the
                        examples' sources, for programmers (only in
-                       ogles2-1.5-beta3-sdk.lha; see 12)
+                       ogles2-1.5-sdk.lha; see 12)
   LICENSE, licences/   licences and notices
 
 
@@ -234,12 +213,15 @@ and SYS:OGLES2Cache, and the lines between ";BEGIN ogles2" and
 7. Upgrading
 ------------
 Install the library and the compiler together: Install-ogles2 replaces
-both. Remove old copies a program may carry in its own libs/ drawer.
+both. Then restart the Amiga: the old library can still be in memory.
+Remove old copies a program may carry in its own libs/ drawer.
 
-This library is 1.5, newer than 1.3.3 and every 1.4 beta. Programs
-built with the SDK of 1.4 or later take the newer one of the installed
-library and their own copy (see 8); older programs take the installed
-one. At the same version the installed one is used.
+This library is 1.5, newer than 1.3.3 and every 1.4 beta, and has the
+version of the 1.5 betas (see 2). Programs built with the SDK of 1.4 or
+later take the newer one of the installed library and their own copy (see
+8); older programs take the installed one. At the same version the
+installed one is used, unless it lacks functions the program was built
+with.
 
 
 8. Using it without installing
@@ -279,8 +261,8 @@ compiles once more, and nothing has to be deleted by hand.
 The cache does not grow without end: over 64 MB or 8192 files, the
 first compile after ogles2.library is loaded removes the oldest of its
 files, those of replaced compilers first, down to 3/4 of the limit, and
-a program that needs one again compiles it again. To set the size in KB (in S:User-Startup, to keep
-it; 0 turns this off):
+a program that needs one again compiles it again. To set the size in KB
+(in S:User-Startup, to keep it; 0 turns this off):
 
     SetEnv OGLES2/CacheKB 200000
 
@@ -363,12 +345,12 @@ it off.
 -------------------
 The SDK comes in two forms:
 
-  ogles2-1.5-beta3-sdk.lha  this archive with SDK/ added
-  ogles2-1.5-beta3-sdk.zip  the SDK alone, for building on a PC with a
-                            cross compiler
+  ogles2-1.5-sdk.lha  this archive with SDK/ added
+  ogles2-1.5-sdk.zip  the SDK alone, for building on a PC with a cross
+                      compiler
 
 SDL2 and SDL3 with an ogles2 backend are a separate archive,
-ogles2-1.5-beta3-sdl.lha or .zip, which unpacks over the SDK (its
+ogles2-1.5-sdl.lha or .zip, which unpacks over the SDK (its
 ReadMe-SDL). The SDK holds:
 
   SDK/include   <proto/ogles2.h> (GLES2 and agl*), <libraries/ogles2.h>
@@ -392,19 +374,17 @@ the releases before them: https://github.com/ladislawv/ogles2).
 
 13. Conformance
 ---------------
-The Khronos dEQP-GLES2 must-pass list (17,165 cases), run on an A1200
-with 1.4 beta 1's library. Repeated with 1.5 beta 2's the results were
-the same but for one more failure on each: on the Pi 4 one that did not
-come back, on the Pi 3 uniform_api.random.23, fixed in beta 3.
+The Khronos dEQP-GLES2 must-pass list (17,165 cases, and the 16 of
+multisampling again in 4x MSAA) as a whole, on an A1200, December 2026:
 
-  Pi 4  all pass except 25 cube-map cases (the GPU always filters cube
-        maps seamlessly, as GLES 3 requires) and 6 timing and quality
-        warnings
-  Pi 3  17,047 pass; 18 fail, each also failing with Mesa's own
-        VideoCore IV driver on Linux on the same Pi (which passes
-        16,906); 92 are not supported (sizes and formats the GPU lacks).
-        Two of the 18 (uniform_api.random.3 and .79) pass since 1.5
-        beta 3
+  Pi 4  17,131 of 17,181 pass. 25 cube-map cases fail (the GPU always
+        filters cube maps seamlessly, as GLES 3 requires). One more
+        failed once and not again in 150 repeats: a rare fault, not
+        explained yet. 6 warnings of timing and quality, 18
+        not supported.
+  Pi 3  17,050 of 17,181 pass; 16 fail, each also with Mesa's own
+        VideoCore IV driver on Linux on the same Pi; 7 warnings, 108 not
+        supported (sizes and formats the GPU lacks).
 
 The SDK's ogles2.doc lists the deviations.
 

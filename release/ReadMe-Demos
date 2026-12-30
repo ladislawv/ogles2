@@ -49,11 +49,10 @@ Frame rates at 640 x 480, measured on a PiStorm32-lite in an A1200:
 
 If they do not start
 --------------------
-- The demos use the library in libs/ when it is newer than the one in
-  LIBS:, but not while another program has the older one open: AmigaOS
-  keeps one ogles2.library in memory. Release 1.3.x is for the Pi 4 only,
-  so on a Pi 3 the demos then do not start. Quit the other program, or
-  install @RELEASE@ (the archive ogles2-@RELEASE@.lha).
+- The demos use the library in libs/ when the one in LIBS: is older, but
+  not while another program has the older one open: AmigaOS keeps one
+  ogles2.library in memory, and the demos then do not start. Quit the
+  other program, or install @RELEASE@ (the archive ogles2-@RELEASE@.lha).
 - The library writes what went wrong to T:ogles2.log (or to the file named
   by SetEnv OGLES2/LogFile <file>). Please send it with a report.
 

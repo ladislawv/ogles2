@@ -171,12 +171,13 @@ ogles2.library/--background--                   ogles2.library/--background--
                        OGLES2_CCT_PISTORM_SWAP_BEHAVIOR (see there).
 
    CONFORMANCE
-       The Khronos dEQP-GLES2 must-pass list (17,165 cases) on an A1200.
-       Pi 4: all pass except the documented deviation below (seamless
-       cube map filtering), and timing and quality warnings. Pi 3: 17,047
-       pass; the 18 that fail also fail with Mesa's VideoCore IV driver on
-       Linux on the same Pi (two of them, uniform_api.random.3 and .79,
-       pass since 1.5 beta 3); 92 are not supported. See --deviations--.
+       The Khronos dEQP-GLES2 must-pass list (17,165 cases, 16 of them
+       again in 4x MSAA) on an A1200. Pi 4: 17,131 pass; 25 fail by the
+       documented deviation below (seamless cube map filtering), one more
+       failed once and not again. Pi 3: 17,050 pass; the 16 that fail also
+       fail with Mesa's VideoCore IV driver on Linux on the same Pi; 108
+       are not supported. The rest are timing and quality warnings. See
+       --deviations--.
 
    AUTHORS
        Developed by Ladislav Vojnic (ladislawv), Aleksandar Vojnic
@@ -286,11 +287,13 @@ ogles2.library/--deviations--                   ogles2.library/--deviations--
    - Without the compiler, glCompileShader cannot check a shader: it
      reports GL_COMPILE_STATUS TRUE, and errors appear at link time.
    - On the Raspberry Pi 3, as with Mesa's VideoCore IV driver on the
-     same Pi: 18 dEQP-GLES2 cases fail (11 texture: mipmaps of
+     same Pi: 16 dEQP-GLES2 cases fail (11 texture: mipmaps of
      non-square 2D textures, mipmap filtering with mirrored and repeated
      wraps, one ETC1 wrap; 3 clipping: wide lines and one triangle; 2
-     multisample, in 4x MSAA; 2 uniform_api random cases), and 92 are not
-     supported (sizes and formats the GPU lacks). glGenerateMipmap of a
+     multisample, in 4x MSAA), and 108 are not supported (sizes and
+     formats the GPU lacks). With OGLES2_CCT_PISTORM_MSAA, glSampleCoverage
+     and GL_SAMPLE_ALPHA_TO_COVERAGE can leave a few random pixels at the
+     edges they make. glGenerateMipmap of a
      non-power-of-two texture runs on the CPU there. The variants of
      --shaders-- apply.
    - Context tags accepted but not acted on: OGLES2_CCT_RESIZE_VIEWPORT,
@@ -537,8 +540,8 @@ ogles2.library/aglSwapBuffers                     ogles2.library/aglSwapBuffers
        OGLES2_CCT_VSYNC, waits for the vertical blank first. With screen
        buffers (OGLES2_CCT_PISTORM_BUFFERS 2 or 3), the frame is shown with
        ChangeScreenBuffer() at the refresh after its render, by a task of
-       the library's (on the Pi 3, and with a preserved colour, the render
-       is waited for here); a swap with nothing drawn since the last one
+       the library's (with a preserved colour the render can be waited for
+       here); a swap with nothing drawn since the last one
        shows nothing new.
 
        Afterwards the default framebuffer's depth and stencil are

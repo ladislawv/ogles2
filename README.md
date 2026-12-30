@@ -10,48 +10,65 @@ It is the same API that phones, browsers and game engines use, and the same libr
 AmigaOS 4 has: GLES2 code from Linux, Android, the web or OS4 compiles and runs on the classic
 Amiga.
 
-## Version 1.5 beta 3: full screen without tearing
+## Version 1.5: two Raspberry Pis, one library
 
-New in 1.5: **double and triple buffering** for programs that open their own screen and for SDL2's
-full screen. It is off by default; `SetEnv SAVE OGLES2/Buffers 3` switches triple buffering on for
-the programs you have, and a program can ask for it with the tag `OGLES2_CCT_PISTORM_BUFFERS`. The
-picture never tears, and the frame rate is at most the display's. A program slower than the display
-loses little: on a Pi 4, Doom 3 at 1280x720 runs at 27.0 instead of 27.5 fps. VideoCore.card 2.0 or
-later is recommended. 1.5 has been tested on the Pi 4 and,
-since beta 3, on a Pi 3.
+1.5 is the first full release since 1.3.3 and the first for both the Pi 4 and the Pi 3. New since
+1.3.3:
 
-Beta 2 fixes a fault of all earlier releases on the Pi 4: a program drawing with ogles2 could write
-over the GPU memory of another program using the GPU at the same time. Beta 3 compiles large shaders
-for the Pi 3 that did not fit its GPU's registers before.
+- **The Raspberry Pi 3 and Zero 2 W** beside the Pi 4, with the same library, the same compiler and
+  the same programs (below).
+- **Full screen without tearing.** Double and triple buffering for programs that open their own screen
+  and for SDL2's full screen. It is off by default; `SetEnv SAVE OGLES2/Buffers 3` switches triple
+  buffering on for the programs you have, and a program can ask for it with the tag
+  `OGLES2_CCT_PISTORM_BUFFERS`. The frame rate is then at most the display's, and a slower program
+  loses little: on a Pi 4, Doom 3 at 1280x720 runs at 27.0 instead of 27.5 fps. VideoCore.card 2.0 or
+  later is recommended.
+- **Faster on both.** Drawing, uniforms, uploads and read-backs cost the CPU less, and games that draw
+  many small meshes or change buffers and textures as they run gain most. The table has some figures.
+- **Five more extensions**, 38 now: `OES_vertex_array_object`, `EXT_map_buffer_range`,
+  `EXT_unpack_subimage`, `EXT_multi_draw_arrays` and `KHR_debug`.
+- **ETC1 textures stay compressed** on the GPU: an eighth of the memory, and no decoding at the upload.
+- **No stall at a first draw**, if the program wants that: two tags prepare a texture or a mesh behind a
+  loading screen (`OGLES2_CCT_PISTORM_PREPARE_TEXTURE`, `..._PREPARE_VERTEX_ARRAY`).
+- **Fixed:** GPU memory of other programs written over, and GPU memory lost until a reboot (both Pi 4);
+  wrong edges with 4x antialiasing in frames rendered in parts; skipped refreshes with vsync. The
+  archive's `ReadMe` has the full list, and what changed for programs that draw only part of a frame.
 
-## Since 1.4: the Raspberry Pi 3 joins the Pi 4
+| Against 1.5 beta 3, on an A1200 | Pi 4 | Pi 3B |
+|---|---|---|
+| Quake III, timedemo `four`, 640x480, one screen buffer | 126 → 131 fps | 33.4 → 36.6 fps |
+| the same with three buffers | at the display's rate | 26.0 → 34.9 fps |
+| the same mesh drawn again (`draw_same`) | 8.2 → 5.8 µs | 56.5 → 34.6 µs |
+| a scene whose indices change (`scene_index_updates`), a draw | 48.5 → 8.5 µs | 254 → 44 µs |
+| `glReadPixels`, 640x480 | 10.6 → 3.6 ms | |
 
-Up to release 1.3.3, ogles2 needed a Raspberry Pi 4 in the PiStorm. Version 1.4 also runs on a
+## The Raspberry Pi 3 beside the Pi 4
+
+Up to release 1.3.3, ogles2 needed a Raspberry Pi 4 in the PiStorm. It now also runs on a
 **Raspberry Pi 3** (3B, 3B+ and 3A+) and the **Raspberry Pi Zero 2 W**, which is built on the same
 chip. Their VideoCore IV is an older and quite different GPU. Everything said below about the Pi 3
-applies to the Zero 2 W as well. The library now carries a back end for each GPU, and the shader
-compiler produces code for both. On a Pi 4 it passes the same tests with the same pictures as
-1.3.3, at the same speed or better: 1.4 beta 3 uploads 16-bit textures five times faster, and its
-vsync no longer skips a refresh now and then; 1.4 beta 4 no longer reads the last picture back into
-the GPU at a frame's start (Quake III at 1920x1080 9 % faster).
+applies to the Zero 2 W as well. The library carries a back end for each GPU, and the shader
+compiler produces code for both.
 
 **One library, one program, both Pis.** `ogles2.library` finds out which Pi it is running on
 when a program opens it. The program doesn't need to know: there is no Pi 3 build, no `#ifdef`,
 no second set of calls. The same 68k executable, built once against the same SDK, runs on either
-card. Both offer the same OpenGL ES 2.0 API, the same GLSL ES 1.00 shaders and the same 33
+card. Both offer the same OpenGL ES 2.0 API, the same GLSL ES 1.00 shaders and the same 38
 extensions. Where the Pi 3's GPU lacks something the Pi 4 has, the library makes up for it in
 the shaders it compiles. Anisotropic filtering, LOD bias, mirrored-clamp wrapping, several render
 targets and many blending, texture and vertex formats all work the same way from the program's
-side. Khronos' dEQP-GLES2 suite passes 17,047 of its 17,165 cases on the Pi 3. The 18 failures
-also fail with Mesa's own VideoCore IV driver on Linux on the same Pi; since 1.5 beta 3 two of them pass.
+side. Of Khronos' dEQP-GLES2 suite (17,181 cases with those repeated in 4x MSAA) 16 fail on the
+Pi 3, and all 16 also fail with Mesa's own VideoCore IV driver on Linux on the same Pi.
 
 **What is different.** The Pi 3 is the slower machine, in its GPU and above all in its CPU, which
-runs Emu68's 68k emulation. Quake III's timedemo runs at about 33 fps against 89 on a Pi 4 at
-2.2 GHz, glmark2 scores 70, and the demos run at 15 to 24 fps instead of 55 to 60. Its limits
+runs Emu68's 68k emulation. Quake III's timedemo runs at about 36 fps against 131 on a Pi 4, and the
+demos run at 15 to 24 fps instead of 55 to 60. Its limits
 are smaller too: textures and framebuffers up to 2048 x 2048 (4096 on the Pi 4) and 8 vertex
 attributes (16). The 3B+ and 3A+ run their CPU at 1.4 GHz and the Zero 2 W at 1.0 GHz, against
 the 3B's 1.2 GHz, so expect them a little faster and a little slower respectively. A program that asks `glGetIntegerv` for its limits, rather than
-assuming them, runs on both. The full list of differences is in the SDK's `ogles2.doc`.
+assuming them, runs on both. One thing does not work well on the Pi 3: `glSampleCoverage` and
+alpha to coverage with 4x MSAA leave a few random pixels at the edges they make. The full list of
+differences is in the SDK's `ogles2.doc`.
 
 **Developing for both.** Write and test your program on whichever Pi you have; it will run on
 the other. The one thing to plan for is shader binaries, if your users shouldn't need the 19 MB
@@ -65,10 +82,11 @@ are built exactly this way: they carry both sets and run on either Pi with no co
 installed.
 
 **Getting it.** The archives are in [`release/dist/`](release/dist/) and on the
-[`v1.5-beta3` pre-release](https://github.com/ladislawv/ogles2pi3/releases/tag/v1.5-beta3). To
-just try it, take `ogles2-1.5-beta3-demos.lha`: unpack it, open the drawer and double-click a
-demo. Nothing needs installing. 1.3.3, the last Pi 4-only release, is in the tag `v1.3.3`. This
-is a beta: please report what you find, with the library's log (`release/ReadMe`, "Logging").
+[`v1.5` release](https://github.com/ladislawv/ogles2pi3/releases/tag/v1.5). To
+just try it, take `ogles2-1.5-demos.lha`: unpack it, open the drawer and double-click a
+demo. Nothing needs installing. Please report what goes wrong, with the library's log
+(`release/ReadMe`, "Logging"). 1.3.3, the last release for the Pi 4 alone, is in the tag `v1.3.3`;
+the branch `main_old` is this repository's `main` before 1.5.
 
 ## Why it matters
 
@@ -79,9 +97,10 @@ is a beta: please report what you find, with the library's log (`release/ReadMe`
   (timedemo `four` at 640x480: 80.4 against 61.3 fps). Raw throughput is in another league: the same gears
   scene at 1734 fps against MiniGL's 791, and with 32,000 triangles 445 fps against 47.
 - **Proven against the standard.** Khronos' own dEQP-GLES2 test suite, all 17,165 cases on a real
-  A1200: everything passes except 25 cube-map cases, where the GPU filters edges seamlessly (as
-  GLES 3 requires). Code that works on other GLES2 systems works here.
-- **Complete.** The whole GLES2 core plus 32 extensions (164 entry points): framebuffer objects,
+  A1200. On the Pi 4 the known failures are 25 cube-map cases, where the GPU filters edges seamlessly (as
+  GLES 3 requires); one other case failed once and not again in 150 repeats. Code that works on other
+  GLES2 systems works here.
+- **Complete.** The whole GLES2 core plus 38 extensions (183 entry points): framebuffer objects,
   float and depth textures, S3TC/DXT and ETC1 compression, up to four render targets, clip
   control, anisotropic filtering, 4x MSAA with alpha-to-coverage, 32 texture units, shared
   contexts across tasks, and vsync without tearing.
@@ -106,11 +125,11 @@ classic Amiga is solved; what remains is the CPU and OS code.
 
 | Archive | For | Contents |
 |---|---|---|
-| `ogles2-1.5-beta3.lha` | users | the library, the shader compiler, `Install-ogles2`, `OGLES2Log`, four examples with their Pi 4 and Pi 3 binaries |
-| `ogles2-1.5-beta3-demos.lha` | trying it out | the four examples with their shaders' binaries for both Pis and the library beside them: unpack and run, nothing to install |
-| `ogles2-1.5-beta3-sdk.lha` | Amiga programmers | the same plus the SDK: headers, import libraries for GCC and vbcc, the autodoc `ogles2.doc`, the guide `GettingStarted.txt`, example sources |
-| `ogles2-1.5-beta3-sdk.zip` | cross-development on a PC | the SDK alone |
-| `ogles2-1.5-beta3-sdl.lha` / `.zip` | SDL programmers | SDL2 and SDL3 with the ogles2 backend, the MiniGL SDK SDL links, two examples; unpacks over the SDK |
+| `ogles2-1.5.lha` | users | the library, the shader compiler, `Install-ogles2`, `OGLES2Log`, four examples with their Pi 4 and Pi 3 binaries |
+| `ogles2-1.5-demos.lha` | trying it out | the four examples with their shaders' binaries for both Pis and the library beside them: unpack and run, nothing to install |
+| `ogles2-1.5-sdk.lha` | Amiga programmers | the same plus the SDK: headers, import libraries for GCC and vbcc, the autodoc `ogles2.doc`, the guide `GettingStarted.txt`, example sources |
+| `ogles2-1.5-sdk.zip` | cross-development on a PC | the SDK alone |
+| `ogles2-1.5-sdl.lha` / `.zip` | SDL programmers | SDL2 and SDL3 with the ogles2 backend, the MiniGL SDK SDL links, two examples; unpacks over the SDK |
 
 ### Requirements
 

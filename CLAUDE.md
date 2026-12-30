@@ -1,6 +1,6 @@
 # ogles2: notes for Claude
 
-OpenGL ES 2.0 for AmigaOS 3 on the PiStorm's V3D 4.2 GPU (Raspberry Pi 4, Emu68).
+OpenGL ES 2.0 for AmigaOS 3 on the PiStorm's GPU under Emu68: V3D 4.2 (Raspberry Pi 4) and VideoCore IV (Pi 3, Zero 2 W).
 
 **Read first:** [`CONTRIBUTING.md`](CONTRIBUTING.md) (the handbook: build machine, building,
 testing on the Amiga, conventions, traps) and [`docs/DEVELOPMENT_PLAN.md`](docs/DEVELOPMENT_PLAN.md)
@@ -8,8 +8,8 @@ testing on the Amiga, conventions, traps) and [`docs/DEVELOPMENT_PLAN.md`](docs/
 Raspberry Pi 3 and Zero 2 W (VideoCore IV, the same chip) to `ogles2`: one `ogles2.library` and one `v3dglslc` for the Pi 4
 (V3D 4.2) and the Pi 3. For that work read [`docs/PI3_PLAN.md`](docs/PI3_PLAN.md) first; its §10
 is the work queue, and starts with where it stands and what is next. Work on branch
-**`ogles2pi3-beta`** (2026-12-15: released as 1.5-beta3, both cards working; one fault open, the
-`boing2026` tour on the Pi 3; `main` is behind). The work goes into `ogles2` when the owner says
+**`main`** (`ogles2pi3-beta` until 2026-12-30; `main_old` is the `main` before it, no work goes there);
+the release is 1.5. The work goes into `ogles2` when the owner says
 so (P7, PI3_PLAN PD8); nothing is pushed to `ogles2` from here before that. The Pi 4 must keep
 behaving as release 1.3.3 (PI3_PLAN §5.1).
 
@@ -30,6 +30,7 @@ After pulling, apply any new `tools/v3dglslc/patches/` to the Mesa tree and rebu
 
 - When something is done, decided or found, update the plan (the relevant section and §13)
   in the same change; do not write separate documents.
+- No dEQP runs any more, not for a release either (the owner, 2026-12-30; PI3_PLAN PD13).
 - Commit only when asked; the commit message ends with the agent attribution line.
 - Never commit `tools/amictl/station.local` (the test station's token) or screenshots.
 - Tests on the A1200 run through `tools/amictl` (`runpkg` a package from

@@ -1,0 +1,43 @@
+   301 close (count 0)
+   302 open (count 1)
+   303 display: render bitmap at 0x09CFE26C, 2560 bytes a row: in memory the GPU reaches
+   304 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+   305 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+   306 display: application window, 640x480, BGRA
+   307 aglCreateContext2: the colour destroyed by aglSwapBuffers (the default)
+   308 aglCreateContext2: context 0x0831C9FC, 640x480
+   309 compiler: shader compiled in 40 ms
+   310 compiler: shader compiled in 40 ms
+   311 compiler: program compiled in 200 ms, OGLES2Cache:CD893C38/6/6734ef405ed0080d3ba9d871.vc4p
+   312 glLinkProgram: OGLES2Cache:CD893C38/6/6734ef405ed0080d3ba9d871.vc4p (4 variants, 1272 bytes of code)
+   313 job: frame 1: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+   314 job: the display's bitmap (0x09CFE26C) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+   315 job: frame 2: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+   316 aglDestroyContext: context 0x0831C9FC: freeing
+   317 device: context freed, 0 bytes of GPU memory still in use
+   318 aglDestroyContext: context 0x0831C9FC (480 frames, 0 dropped, 0 binning blocks added)
+   319 static buffers: 2 GPU copies (an array's, the indices') made at a draw, 0 before it (OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY)
+   320 timing: 480 jobs, each on average: 282 us of CPU work before its flush, 28 us waiting for binning, 3052 us for the render
+   321 timing: and in each flush 196 us building the render list, 55 us for the CPU cache before the GPU, 81 us after
+   322 timing: 480 swaps, 16701 us from one to the next on average, 12717 us of it presenting
+   323 timing: per frame 1 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)
+   324 close (count 0)
+   325 open (count 1)
+   326 display: render bitmap at 0x09CFE26C, 2560 bytes a row: in memory the GPU reaches
+   327 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+   328 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+   329 display: application window, 640x480, BGRA
+   330 aglCreateContext2: the colour destroyed by aglSwapBuffers (the default)
+   331 aglCreateContext2: context 0x0831C9FC, 640x480
+   332 glLinkProgram: OGLES2Cache:CD893C38/6/6734ef405ed0080d3ba9d871.vc4p (4 variants, 1272 bytes of code)
+   333 job: frame 1: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+   334 job: the display's bitmap (0x09CFE26C) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+   335 job: frame 2: clear 3 load 0 store 1, depth 0xFFFFFF stencil 0
+   336 aglDestroyContext: context 0x0831C9FC: freeing
+   337 device: context freed, 0 bytes of GPU memory still in use
+   338 aglDestroyContext: context 0x0831C9FC (480 frames, 0 dropped, 0 binning blocks added)
+   339 static buffers: 2 GPU copies (an array's, the indices') made at a draw, 0 before it (OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY)
+   340 timing: 480 jobs, each on average: 279 us of CPU work before its flush, 29 us waiting for binning, 3033 us for the render
+   341 timing: and in each flush 203 us building the render list, 54 us for the CPU cache before the GPU, 75 us after
+   342 timing: 480 swaps, 16701 us from one to the next on average, 12746 us of it presenting
+   343 timing: per frame 1 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)

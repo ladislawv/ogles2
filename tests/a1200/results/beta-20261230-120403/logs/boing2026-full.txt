@@ -1,0 +1,42 @@
+   196 close (count 0)
+   197 open (count 1)
+   198 display: mode 0x50031200 has pixel format 9, needs 32-bit BGRA or RGBA
+   199 aglCreateContext2: failed, error 4
+   200 display: mode 0x50031201 has pixel format 10, needs 32-bit BGRA or RGBA
+   201 aglCreateContext2: failed, error 4
+   202 display: render bitmap at 0x395E9000, 2560 bytes a row: in memory the GPU reaches
+   203 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+   204 display: screen buffer 1 at 0x395E9000
+   205 display: screen buffer 2 at 0x09D19144
+   206 display: screen buffer 3 at 0x09E4514C
+   207 vsync: VC4, WaitBOVP
+   208 display: 3 screen buffers flipped by ChangeScreenBuffer on the library's screen, by a task of their own: no tearing, at most the refresh rate (vsync is the flips')
+   209 display: the card: $VER: VideoCore 2.0 (05.12.2026) git:99455de (screen buffers flip without busy-waiting from VideoCore.card 2.0 on, or 1.20 for RGB2RTG)
+   210 display: fullscreen, 640x480, BGRA
+   211 aglCreateContext2: the colour destroyed by aglSwapBuffers (the default)
+   212 aglCreateContext2: context 0x0831C9FC, 640x480
+   213 glLinkProgram: PROGDIR:shaders/b56f2c8490fb9919273d3526.vc4p (6 variants, 32128 bytes of code)
+   214 glLinkProgram: PROGDIR:shaders/5c2099f534924f5643bb4e21.vc4p (4 variants, 46312 bytes of code)
+   215 glLinkProgram: PROGDIR:shaders/869b8c574e15ca111268d3bb.vc4p (5 variants, 1704 bytes of code)
+   216 glLinkProgram: PROGDIR:shaders/25e2829ecb32c8c5720cf187.vc4p (5 variants, 1368 bytes of code)
+   217 glLinkProgram: PROGDIR:shaders/8e8e58e549d79085f8ad5002.vc4p (4 variants, 704 bytes of code)
+   218 glLinkProgram: PROGDIR:shaders/a96c30151df51cf156068de8.vc4p (5 variants, 3784 bytes of code)
+   219 job: frame 1: clear 3 load 0 store 2, depth 0xFFFFFF stencil 0
+   220 job: frame 2: clear 3 load 0 store 2, depth 0xFFFFFF stencil 0
+   221 texture 0 sampled while incomplete or not stored: it reads black (logged once a texture)
+   222 job: the display's bitmap (0x09D19144) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+   223 display: screen buffer 2 moved from 0x09D19144 to 0x39715000 (by rtg.library)
+   224 display: screen buffer 3 moved from 0x09E4514C to 0x39841000 (by rtg.library)
+   225 texture 3 changed after a draw used it in the same frame: renamed (logged once)
+   226 aglDestroyContext: context 0x0831C9FC: freeing
+   227 device: context freed, 0 bytes of GPU memory still in use
+   228 display: the flip task waited for 148 renders, 5892 us on average, in 231 sleeps (0 given up after 2 s)
+   229 display: the flip task: 150 ChangeScreenBuffer calls, 9790 us on average (asleep to the blank)
+   230 display: 150 flips of 3 screen buffers, 0 refused, 0 swaps with nothing drawn (not flipped); 0 waits for a buffer off the display, 0 us on average; 0 pictures copied (preserved colour), 0 loaded by the GPU
+   231 display: 150 locks of a screen buffer, 23 us on average, 0 more spared during a flip; 2 moves by rtg.library
+   232 aglDestroyContext: context 0x0831C9FC (1500 frames, 0 dropped, 0 binning blocks added)
+   233 static buffers: 6 GPU copies (an array's, the indices') made at a draw, 0 before it (OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY)
+   234 timing: 1500 jobs, each on average: 4828 us of CPU work before its flush, 25 us waiting for binning, 4288 us for the render
+   235 timing: and in each flush 139 us building the render list, 44 us for the CPU cache before the GPU, 1 us after
+   236 timing: 150 swaps, 51744 us from one to the next on average, 3 us of it presenting
+   237 timing: per frame 19 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)

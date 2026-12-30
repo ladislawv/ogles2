@@ -1,0 +1,23 @@
+    50 close (count 0)
+    51 open (count 1)
+    52 display: render bitmap at 0x09BED13C, 2560 bytes a row: in memory the GPU reaches
+    53 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+    54 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+    55 display: application window, 640x480, BGRA
+    56 aglCreateContext2: the colour destroyed by aglSwapBuffers (the default)
+    57 aglCreateContext2: context 0x0870C564, 640x480
+    58 glLinkProgram: PROGDIR:shaders/979813889518f75fefac46b0.vc4p (5 variants, 58552 bytes of code)
+    59 glLinkProgram: PROGDIR:shaders/37ec59dfa58c405ccec137ea.vc4p (4 variants, 528 bytes of code)
+    60 glLinkProgram: PROGDIR:shaders/23aaf3137b53a13416d66210.vc4p (3 variants, 6200 bytes of code)
+    61 glLinkProgram: PROGDIR:shaders/1c7f18a4fe584df6d18e6a9e.vc4p (3 variants, 952 bytes of code)
+    62 job: frame 1: clear 2 load 1 store 1, depth 0xFFFFFF stencil 0
+    63 job: frame 2: clear 2 load 1 store 1, depth 0xFFFFFF stencil 0
+    64 job: the display's bitmap (0x09BED13C) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+    65 aglDestroyContext: context 0x0870C564: freeing
+    66 device: context freed, 0 bytes of GPU memory still in use
+    67 aglDestroyContext: context 0x0870C564 (310 frames, 0 dropped, 0 binning blocks added)
+    68 static buffers: 1 GPU copies (an array's, the indices') made at a draw, 0 before it (OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY)
+    69 timing: 310 jobs, each on average: 2234 us of CPU work before its flush, 28 us waiting for binning, 22255 us for the render
+    70 timing: and in each flush 165 us building the render list, 44 us for the CPU cache before the GPU, 40 us after
+    71 timing: 150 swaps, 49976 us from one to the next on average, 2314 us of it presenting
+    72 timing: per frame 2 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)

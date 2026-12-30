@@ -1,0 +1,34 @@
+   110 close (count 0)
+   111 open (count 1)
+   112 display: render bitmap at 0x09BED13C, 2560 bytes a row: in memory the GPU reaches
+   113 display: 3 screen buffers asked for (ENV:OGLES2/Buffers)
+   114 display: screen buffers only on a screen of the library's own (OGLES2_CCT_MODEID) or in a window that is all of its private screen: one buffer
+   115 display: application window, 640x480, BGRA
+   116 aglCreateContext2: the colour destroyed by aglSwapBuffers (the default)
+   117 aglCreateContext2: context 0x0908ED9C, 640x480
+   118 glLinkProgram: PROGDIR:shaders/b56f2c8490fb9919273d3526.vc4p (6 variants, 32128 bytes of code)
+   119 glLinkProgram: PROGDIR:shaders/5c2099f534924f5643bb4e21.vc4p (4 variants, 46312 bytes of code)
+   120 glLinkProgram: PROGDIR:shaders/869b8c574e15ca111268d3bb.vc4p (5 variants, 1704 bytes of code)
+   121 glLinkProgram: PROGDIR:shaders/25e2829ecb32c8c5720cf187.vc4p (5 variants, 1368 bytes of code)
+   122 glLinkProgram: PROGDIR:shaders/8e8e58e549d79085f8ad5002.vc4p (4 variants, 704 bytes of code)
+   123 glLinkProgram: PROGDIR:shaders/a96c30151df51cf156068de8.vc4p (5 variants, 3784 bytes of code)
+   124 job: frame 1: clear 3 load 0 store 2, depth 0xFFFFFF stencil 0
+   125 job: frame 2: clear 3 load 0 store 2, depth 0xFFFFFF stencil 0
+   126 texture 0 sampled while incomplete or not stored: it reads black (logged once a texture)
+   127 job: the display's bitmap (0x09BED13C) does not start on 16 bytes or is outside the GPU's memory: drawn into a buffer of the context's and copied (logged once a context)
+   128 job: the GPU reports ERRSTAT 0x00007000 after it, 0x00007000 after its binning (logged 8 times)
+   129 job: the GPU reports ERRSTAT 0x00007000 after it, 0x00007000 after its binning (logged 8 times)
+   130 job: the GPU reports ERRSTAT 0x00007000 after it, 0x00007000 after its binning (logged 8 times)
+   131 job: the GPU reports ERRSTAT 0x00007000 after it, 0x00007000 after its binning (logged 8 times)
+   132 job: the GPU reports ERRSTAT 0x00007000 after it, 0x00007000 after its binning (logged 8 times)
+   133 job: the GPU reports ERRSTAT 0x00007000 after it, 0x00007000 after its binning (logged 8 times)
+   134 job: the GPU reports ERRSTAT 0x00007000 after it, 0x00007000 after its binning (logged 8 times)
+   135 job: the GPU reports ERRSTAT 0x00007000 after it, 0x00007000 after its binning (logged 8 times)
+   136 aglDestroyContext: context 0x0908ED9C: freeing
+   137 device: context freed, 0 bytes of GPU memory still in use
+   138 aglDestroyContext: context 0x0908ED9C (11234 frames, 0 dropped, 0 binning blocks added)
+   139 static buffers: 6 GPU copies (an array's, the indices') made at a draw, 0 before it (OGLES2_CCT_PISTORM_PREPARE_VERTEX_ARRAY)
+   140 timing: 11234 jobs, each on average: 5157 us of CPU work before its flush, 24 us waiting for binning, 5492 us for the render
+   141 timing: and in each flush 182 us building the render list, 44 us for the CPU cache before the GPU, 11 us after
+   142 timing: 1480 swaps, 51417 us from one to the next on average, 2292 us of it presenting
+   143 timing: per frame 14 draws (their time and the uploads' with ENV:OGLES2/Probe W or P)

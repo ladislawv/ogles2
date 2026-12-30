@@ -12,7 +12,7 @@ and SDL3. With it, SDL programs draw through the PiStorm's VideoCore GPU
 | Licence | zlib (as SDL) | zlib (as SDL) |
 
 Both are static link libraries built with clib2; there is no `SDL2.library`.
-They ship as a separate archive, `ogles2-1.3-sdl.lha` (or `.zip` for a PC), which unpacks
+They ship as a separate archive, `ogles2-1.5-sdl.lha` (or `.zip` for a PC), which unpacks
 over the ogles2 SDK archive: `SDK/SDL2/`, `SDK/SDL3/`, `SDK/MiniGL/` (PiStorm3D's MiniGL SDK,
 which SDL links for its desktop-GL path), this guide as `SDK/doc/SDL.md`, and two examples
 (`SDK/examples-sdl/`: `sdl2_sprites`, the 2D renderer; `sdl3_gles2`, a program's own GLES2
@@ -67,7 +67,7 @@ code; built in `Examples/SDL/`). Or build them from the source tree (below).
   same GLSL ES shaders. That includes SDL's `testgles2` and the GLES2 renderer
   itself, which were not modified for AmigaOS 3.
 - **Real shaders.** GLSL ES 1.00, framebuffer objects, float textures, 4x MSAA
-  and the extensions of ogles2.library 1.3, none of which MiniGL offers.
+  and the extensions of ogles2.library, none of which MiniGL offers.
 - **Vsync without tearing**, in a window and full screen.
 - **Nothing lost.** Audio, input, timers, threads and MiniGL programs work as in
   the SDL_68k releases.
