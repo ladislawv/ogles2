@@ -158,8 +158,8 @@ struct OGLES2Backend
     UBYTE (*job_render)(struct OGLES2Context *ctx);
     int (*wait_render)(UBYTE frame);
     /* Whether that render has finished, without waiting: display.c's flip
-     * task asks it, from another task (it only reads). 0: not to be asked
-     * (VC4's wait_render copies the frame into the display on the CPU). */
+     * task asks it, from another task. Nothing is left to the CPU then: a job
+     * whose frame it copies into the display is waited for (job_copies). */
     BOOL (*render_done)(UBYTE frame);
     void (*job_retire)(struct OGLES2Context *ctx);
     void (*job_end)(struct OGLES2Context *ctx, BOOL submitted);
@@ -238,6 +238,14 @@ struct OGLES2Backend
     BOOL (*job_can_queue)(struct OGLES2Context *ctx);
     ULONG (*job_seq)(struct OGLES2Context *ctx);
     void (*job_retire_upto)(struct OGLES2Context *ctx, ULONG seq);
+    /* After job_build, a default framebuffer's job: the CPU copies its frame
+     * into the bitmap once it is rendered (VC4: a bitmap the GPU cannot store
+     * into), so the flush waits for it with the bitmap locked. 0: never. */
+    BOOL (*job_copies)(struct OGLES2Context *ctx);
+    /* A job loads its colour from another screen buffer than the one it
+     * writes (display.c's sb_from_base): the preserved picture needs no copy
+     * of its own. */
+    BOOL loads_shown;
 };
 
 /* The generic vertex attributes GL offers on this GPU: indices from it on

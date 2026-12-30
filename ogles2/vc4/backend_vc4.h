@@ -82,6 +82,7 @@ struct vc4_ctx
     UBYTE build;               /* the slot the open job builds in */
     UBYTE rendering;           /* the slot last submitted */
     BOOL has_draws, bad;       /* the open job: drew; cannot render (a draw ran out of memory) */
+    ULONG bin_work;            /* the open job's tile lists, very roughly, in bytes: 64 a draw, 2 a vertex */
     const char *why_bad;
     UWORD w, h;                /* the default framebuffer */
     int depth_bits;
@@ -152,6 +153,8 @@ BOOL ogles2_vc4_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *
 int ogles2_vc4_job_bin(struct OGLES2Context *ctx, const struct OGLES2Target *tg);
 UBYTE ogles2_vc4_job_render(struct OGLES2Context *ctx);
 int ogles2_vc4_wait_render(UBYTE frame);
+BOOL ogles2_vc4_render_done(UBYTE frame);
+BOOL ogles2_vc4_job_copies(struct OGLES2Context *ctx);
 void ogles2_vc4_job_retire(struct OGLES2Context *ctx);
 void ogles2_vc4_job_end(struct OGLES2Context *ctx, BOOL submitted);
 void ogles2_vc4_job_report_stop(struct OGLES2Context *ctx);

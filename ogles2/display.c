@@ -696,10 +696,10 @@ void ogles2_display_set_vsync(struct OGLES2Display *d, BOOL on)
  * it waits for (ogles2_display_ready) until the flip that replaced it is
  * safe, as before. The replies still come to the program's port; a flip
  * refused 200 times (a millisecond apart) has its messages put there by
- * the task, as if it had been shown. A backend without render_done (VC4,
- * whose wait_render copies the frame in), and a preserved colour (the
- * next frame copies the picture), have the render waited for in
- * aglSwapBuffers, and only the flip on the task. Without a process to
+ * the task, as if it had been shown. A preserved colour, which the next
+ * frame copies with the CPU, has the render waited for in aglSwapBuffers, and
+ * only the flip on the task; not where the next frame's job loads it from the
+ * buffer it is in (VC4, ogles2_display_shown_stays). Without a process to
  * start it from (the program's task is not one) the flips stay on the
  * program's task.
  *
@@ -1214,9 +1214,9 @@ static void close_buffers(struct OGLES2Display *d)
     if (d->sb_flips)
         ogles2_log("display: %lu flips of %ld screen buffers, %lu refused, %lu swaps with nothing drawn (not "
                    "flipped); %lu waits for a buffer off the display, %lu us on average; %lu pictures copied "
-                   "(preserved colour)",
+                   "(preserved colour), %lu loaded by the GPU",
                    d->sb_flips, (ULONG)d->nbuf, d->sb_refused, d->sb_skipped, d->sb_waits,
-                   (ULONG)(d->sb_waits ? d->sb_wait_us / d->sb_waits : 0), d->sb_copies);
+                   (ULONG)(d->sb_waits ? d->sb_wait_us / d->sb_waits : 0), d->sb_copies, d->sb_loads);
 #ifdef OGLES2_FLIP_TRACE
     for (k = 0; k < trace_n; k++)
         ogles2_log("trace %lu %lc %ld", trace_ev[k].t - trace_ev[0].t, (ULONG)trace_ev[k].what, (ULONG)trace_ev[k].v);
@@ -1245,10 +1245,11 @@ static void close_buffers(struct OGLES2Display *d)
         d->fl_base[k] = 0;
     }
     d->nbuf = 0;
-    d->sb_flips = d->sb_refused = d->sb_skipped = d->sb_waits = d->sb_copies = 0;
+    d->sb_flips = d->sb_refused = d->sb_skipped = d->sb_waits = d->sb_copies = d->sb_loads = 0;
     d->sb_wait_us = 0;
     d->sb_drawn = FALSE;
     d->sb_copy_from = -1;
+    d->sb_from_base = 0;
     d->bitmap = d->screen->RastPort.BitMap;
 }
 
@@ -1310,12 +1311,22 @@ fail:
     return FALSE;
 }
 
+/* Can the next frame's job load the colour from the buffer drawn now? Not
+ * before that buffer's first flip, which moves it (rtg.library) into the
+ * card's memory; its address since is the one this frame was drawn at. */
+BOOL ogles2_display_shown_stays(const struct OGLES2Display *d)
+{
+    return ogles2_backend->loads_shown && d->nbuf > 1 && (d->fl_flipped & (1 << d->sb_cur)) && d->base &&
+           !(d->base & 15) && ogles2_backend->gpu_reachable(d->base, d->bprow * d->height);
+}
+
 /* The frame drawn (the bitmap unlocked) on display: queued for the flip
  * task, which waits for its render if `wait`; without the task, shown now
  * (its render done). */
 void ogles2_display_flip(struct OGLES2Display *d, BOOL preserve, BOOL wait, UBYTE frame)
 {
     int b = d->sb_cur;
+    ULONG stays = preserve && ogles2_display_shown_stays(d) ? d->base : 0; /* before this flip sets its bit */
     BOOL ok;
     if (d->nbuf < 2)
         return;
@@ -1360,6 +1371,7 @@ void ogles2_display_flip(struct OGLES2Display *d, BOOL preserve, BOOL wait, UBYT
     d->sb_cur = (UBYTE)((b + 1) % d->nbuf);
     d->bitmap = d->sb[d->sb_cur]->sb_BitMap;
     d->sb_copy_from = preserve ? (BYTE)b : -1;
+    d->sb_from_base = stays;
     d->sb_drawn = FALSE;
 }
 
@@ -1367,8 +1379,9 @@ void ogles2_display_flip(struct OGLES2Display *d, BOOL preserve, BOOL wait, UBYT
  * glCopyTex*): off the display, and its own messages back (its next flip
  * reuses them). The flip that replaced it is that of the buffer after it.
  * For a preserved colour the shown picture is copied in when the frame's
- * first job needs it (it loads its colour) or the CPU reads it. */
-void ogles2_display_ready(struct OGLES2Display *d, BOOL need_picture)
+ * first job needs it (it loads its colour) or the CPU reads it; a job that
+ * can load it from the buffer it is in does (sb_from_base stays set). */
+void ogles2_display_ready(struct OGLES2Display *d, BOOL need_picture, BOOL for_job)
 {
     int b, after;
     if (d->nbuf < 2)
@@ -1388,9 +1401,10 @@ void ogles2_display_ready(struct OGLES2Display *d, BOOL need_picture)
         d->sb_waits++;
         d->sb_wait_us += (double)(ULONG)(ogles2_clock_us() - t0);
     }
-    if (d->sb_copy_from >= 0) {
+    if (d->sb_copy_from >= 0 && !(need_picture && for_job && d->sb_from_base)) {
         int from = d->sb_copy_from;
         d->sb_copy_from = -1;
+        d->sb_from_base = 0;
         if (need_picture) {
             /* The GPU wrote it past the CPU's caches: invalidate what the
              * copy reads (as ogles2_display_read), then the copy, its lines
@@ -1408,6 +1422,16 @@ void ogles2_display_ready(struct OGLES2Display *d, BOOL need_picture)
             CacheClearE(0, ~0UL, CACRF_ClearD);
             d->sb_copies++;
         }
+    }
+}
+
+/* The job that loads the picture from its buffer is built. */
+void ogles2_display_shown_loaded(struct OGLES2Display *d)
+{
+    if (d->sb_from_base) {
+        d->sb_copy_from = -1;
+        d->sb_from_base = 0;
+        d->sb_loads++;
     }
 }
 
@@ -1440,12 +1464,12 @@ static BOOL make_buffers(struct OGLES2Display *d)
  * renders. With one buffer the GPU renders into the picture on display: a
  * render well within a refresh stays ahead of the scan (with vsync), a
  * longer one is seen half done (Doom 3: 14-20 ms at 1280x720, 27 at
- * 1920x1080). Where a flip would busy-wait, or the backend cannot tell
- * whether a render is done (VC4), one buffer stays. */
+ * 1920x1080). Where a flip would busy-wait, and on the Pi 3 (not tried
+ * there), one buffer stays. */
 static void auto_start(struct OGLES2Display *d)
 {
     const char *why = 0;
-    if (!ogles2_backend->render_done)
+    if (ogles2_backend->device == 21)
         why = "not on this GPU";
     else if (!card_flips_asleep())
         why = "VideoCore.card 2.0 (or 1.20 for RGB2RTG) and gic400.library 1.3 needed, or later ones";
@@ -1744,7 +1768,7 @@ void ogles2_display_read(struct OGLES2Display *d, UWORD x, UWORD y, UWORD w, UWO
 {
     struct RastPort rp;
     UWORD r;
-    ogles2_display_ready(d, TRUE); /* screen buffers: the one drawn into, with its picture */
+    ogles2_display_ready(d, TRUE, FALSE); /* screen buffers: the one drawn into, with its picture */
     if ((d->own_screen || d->direct) && h && ogles2_display_lock(d)) {
         /* The rows y .. y+h-1, bottom-up: in memory from the top one. */
         ULONG len = d->bprow * h;

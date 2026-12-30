@@ -187,3 +187,6 @@ uint64_t vc4_os_time_us(void)
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (uint64_t)t.tv_sec * 1000000u + (uint64_t)t.tv_nsec / 1000u;
 }
+
+void vc4_os_forbid(void) {} /* one thread */
+void vc4_os_permit(void) {}

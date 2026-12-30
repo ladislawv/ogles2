@@ -479,7 +479,8 @@ struct OGLES2Display
     BOOL sb_pend_safe[3], sb_pend_disp[3];
     BOOL sb_drawn;
     BYTE sb_copy_from;
-    ULONG sb_flips, sb_refused, sb_skipped, sb_waits, sb_copies;
+    ULONG sb_from_base;             /* and where it lies, when a job can load it from there: else 0 */
+    ULONG sb_flips, sb_refused, sb_skipped, sb_waits, sb_copies, sb_loads;
     double sb_wait_us;
     /* Each buffer's address at its last lock (rtg.library may move a
      * bitmap between the card's memory and fast RAM), the moves seen, the
@@ -792,7 +793,14 @@ void ogles2_flip_trace(char what, int v);
 #define ogles2_flip_trace(what, v) ((void)0)
 #endif
 BOOL ogles2_display_flips_on_task(const struct OGLES2Display *d);
-void ogles2_display_ready(struct OGLES2Display *d, BOOL need_picture);
+void ogles2_display_ready(struct OGLES2Display *d, BOOL need_picture, BOOL for_job);
+/* The picture preserved for the next frame is not copied but loaded by its
+ * first job, where the backend can (loads_shown) and the buffer drawn now is
+ * where it stays: the swap needs no finished render then. ready leaves it at
+ * sb_from_base for the job (for_job); once that job's lists are built:
+ * shown_loaded. */
+BOOL ogles2_display_shown_stays(const struct OGLES2Display *d);
+void ogles2_display_shown_loaded(struct OGLES2Display *d);
 /* aglSetParams2's window: the buffers taken down before the context moves
  * (the screen's own bitmap on display again) and made again after, where
  * the display takes them (a screen of our own, or a window that is all of

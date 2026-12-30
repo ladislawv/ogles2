@@ -220,6 +220,39 @@ static void build_rcl(struct vc4_job *job)
         }
 }
 
+/* While a render waits behind a binning not waited for (vc4_job_bin_start),
+ * until the binning is done (BFC: no request left over from a finished binning
+ * is served) */
+static int binning(const struct vc4_job *job)
+{
+    return job->bin_async && !(vc4_read(V3D_BFC) & 0xff);
+}
+
+/* The binner used up the overflow memory it had: the next chunk (Linux's
+ * vc4_overflow_mem_work gives a new bin slot). 0, or -1: the pools have no
+ * more. The task that waits for the render and the one that polls it may both
+ * come here: one at a time, and the second finds the request served. */
+static int serve_overflow(struct vc4_job *job)
+{
+    uint32_t size, at;
+    int r = 0;
+    vc4_os_forbid();
+    if (vc4_read(V3D_INTCTL) & V3D_INT_OUTOMEM) {
+        if (job->out_of_overflow || (at = vc4_pools_overflow(job->pools, ++job->overflows, &size)) == 0) {
+            job->out_of_overflow = 1;
+            r = -1; /* it would wait for ever */
+        } else {
+            /* the new memory first, then the request cleared (Linux's
+             * vc4_overflow_mem_work: else it is raised again at once) */
+            vc4_write(V3D_BPOA, at);
+            vc4_write(V3D_BPOS, size);
+            vc4_write(V3D_INTCTL, V3D_INT_OUTOMEM);
+        }
+    }
+    vc4_os_permit();
+    return r;
+}
+
 /* Waits until count register reg (BFC, RFC: 8 bits) reaches 1, from t0
  * on; the binner's out-of-memory requests are served meanwhile with the
  * pools' overflow memory. Logs nothing (a caller may hold a bitmap lock). */
@@ -232,24 +265,8 @@ static int wait_count(struct vc4_job *job, uint32_t reg, uint64_t t0, uint32_t t
             *took = (uint32_t)(t - t0);
             return 0;
         }
-        /* While a render waits behind a binning not waited for
-         * (vc4_job_bin_start), its requests too, until the binning is done
-         * (BFC: no request left over from a finished binning is served) */
-        if ((reg == V3D_BFC || (job->bin_async && !(vc4_read(V3D_BFC) & 0xff))) &&
-            (vc4_read(V3D_INTCTL) & V3D_INT_OUTOMEM)) {
-            /* The binner used up the overflow memory it had: the next chunk
-             * (Linux's vc4_overflow_mem_work gives a new bin slot). */
-            uint32_t size, at;
-            if ((at = vc4_pools_overflow(job->pools, ++job->overflows, &size)) == 0) {
-                job->out_of_overflow = 1;
-                return -1; /* it would wait for ever */
-            }
-            /* the new memory first, then the request cleared (Linux's
-             * vc4_overflow_mem_work: else it is raised again at once) */
-            vc4_write(V3D_BPOA, at);
-            vc4_write(V3D_BPOS, size);
-            vc4_write(V3D_INTCTL, V3D_INT_OUTOMEM);
-        }
+        if ((reg == V3D_BFC || binning(job)) && (vc4_read(V3D_INTCTL) & V3D_INT_OUTOMEM) && serve_overflow(job) < 0)
+            return -1;
         if (t - t0 > timeout_us)
             return -1;
     }
@@ -332,6 +349,15 @@ int vc4_job_render_wait(struct vc4_job *job, uint32_t timeout_us)
      * 2026-11-04; else every later job reports them) */
     if (err != V3D_ERRSTAT_IDLE)
         vc4_write(V3D_ERRSTAT, err & ~V3D_ERRSTAT_IDLE);
+    return 0;
+}
+
+int vc4_job_render_poll(struct vc4_job *job)
+{
+    if (vc4_read(V3D_RFC) & 0xff)
+        return 1;
+    if (binning(job) && (vc4_read(V3D_INTCTL) & V3D_INT_OUTOMEM))
+        serve_overflow(job); /* none left: the wait reports it */
     return 0;
 }
 

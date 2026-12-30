@@ -1,0 +1,42 @@
+ogles2 M6: presentation with GL (watch the white bar)
+screen mode 0x50031303
+5 ogles2, vsync off: 5427 frames in 6 s, 904 fps
+6 ogles2, vsync switched on: 361 frames in 6 s, 60 fps
+7 ogles2, vsync switched off again: 5108 frames in 6 s, 851 fps
+8 ogles2, a context with vsync from the start: 361 frames in 6 s, 60 fps
+9 ogles2, three screen buffers: 360 frames in 6 s, 60 fps
+10 ogles2, two screen buffers: 177 frames in 6 s, 29 fps
+PASS: OGLES2_CCT_PISTORM_BUFFERS 4 refused with BAD_TAGS (error 3)
+PASS: 3 buffers, preserved: six squares kept (0 missing), red around (255,0,0)
+PASS: auto, preserved: 64 squares kept through the switch (0 missing), red around (255,0,0)
+PASS: auto: light frames 748 fps (one buffer), heavy ones 95114 us each, light ones after them 751 fps (one buffer)
+PASS: auto, loading: light frames 740 fps after 40 of 30 ms with a new texture each, 747 after 24 of 120 ms (one buffer)
+PASS: auto: light frames 749 fps after 40 of 30 ms with the same texture (one buffer)
+PASS: auto: light frames 755 fps after 300 of 20 ms with a new texture each (one buffer)
+PASS: window change, 3: a context in a window (error 0)
+PASS: window change, 3: to the full screen (1), shown, flipped
+PASS: window change, 3: the screen behind and in front again (1), shown, flipped
+PASS: window change, 3: back in the window (0 0 255), the screen's own bitmap shown
+PASS: window change, 3: to the full screen (2), shown, flipped
+PASS: window change, 3: the screen behind and in front again (2), shown, flipped
+PASS: window change, 3: the screen's own bitmap shown after the context
+PASS: empty swaps, 3: the picture stays (0 of 40 lost), flipped
+PASS: window change, 3: the screen closes
+PASS: window change, auto: a context in a window (error 0)
+PASS: window change, auto: to the full screen (1), shown, one buffer
+PASS: window change, auto: the screen behind and in front again (1), shown, one buffer
+PASS: window change, auto: back in the window (0 0 255), the screen's own bitmap shown
+PASS: window change, auto: to the full screen (2), shown, one buffer
+PASS: window change, auto: the screen behind and in front again (2), shown, one buffer
+PASS: window change, auto: the screen's own bitmap shown after the context
+PASS: empty swaps, auto: the picture stays (0 of 40 lost), one buffer
+PASS: window change, auto: the screen closes
+PASS: read back, preserved: 12 pictures right after their swaps (0 pixels wrong)
+PASS: 3 buffers, 0x MSAA: a picture of 120 frames kept, read 16 times (pixels wrong: 0 in a frame, 0 after a swap, 0 in a frame's second job, 0 at the end)
+PASS: 2 buffers, 0x MSAA: a picture of 120 frames kept, read 16 times (pixels wrong: 0 in a frame, 0 after a swap, 0 in a frame's second job, 0 at the end)
+PASS: 1 buffers, 0x MSAA: a picture of 120 frames kept, read 16 times (pixels wrong: 0 in a frame, 0 after a swap, 0 in a frame's second job, 0 at the end)
+PASS: 3 buffers, 4x MSAA: a picture of 120 frames kept, read 16 times (pixels wrong: 0 in a frame, 0 after a swap, 0 in a frame's second job, 0 at the end)
+PASS: 2 buffers, 4x MSAA: a picture of 120 frames kept, read 16 times (pixels wrong: 0 in a frame, 0 after a swap, 0 in a frame's second job, 0 at the end)
+PASS: 3 buffer(s): a large frame shown with no call after its swap, 3 times
+PASS: 1 buffer(s): a large frame shown with no call after its swap, 3 times
+done

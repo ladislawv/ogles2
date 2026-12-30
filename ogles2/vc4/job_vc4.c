@@ -56,10 +56,14 @@
 
 #define BIN_TIMEOUT_US 2000000u
 #define RENDER_TIMEOUT_US 2000000u
+#define BIN_WORK_LARGE (1024UL * 1024) /* bin_work's bytes: far over a game's frame (Quake III: 70 KB) */
 
 /* The job on the GPU (one at a time: job.c's take_gpu), and its number. */
 static struct vc4_job *running;
 static UBYTE running_frame, frames;
+/* The same job until its end has been seen (running is 0 as soon as a task
+ * waits for it): what ogles2_vc4_render_done asks, from any task. */
+static struct vc4_job *volatile unfinished;
 /* its frame's copy into the display's bitmap (vc4_ctx's shadow): 0 none */
 static ULONG running_copy_to, running_copy_len;
 static uint8_t *running_copy_from;
@@ -144,6 +148,7 @@ void ogles2_vc4_job_begin(struct OGLES2Context *ctx, const struct OGLES2Target *
     struct vc4_pools *pools = &c->pools;
     memset(t, 0, sizeof(*t));
     c->has_draws = FALSE;
+    c->bin_work = 0;
     c->bad = bad;
     c->why_bad = bad ? "no memory for the framebuffer object's tile pools" : 0;
     c->fbo = ctx->draw_fb != 0;
@@ -400,6 +405,9 @@ BOOL ogles2_vc4_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *
          * sample of it with 4x MSAA) nor, for the shadow below, the CPU's
          * copy of the bitmap into it. */
         BOOL load_color = !ctx->job_clear_color && !(ctx->job_noload & OGLES2_DISCARD_COLOR);
+        /* A preserved picture in the screen buffer the last frame went into:
+         * loaded from there (display.c, ogles2_display_ready). */
+        ULONG shown = load_color ? ctx->display.sb_from_base : 0;
         /* The samples the frame's last job kept, in place of the picture (keep
          * has both only with 4x MSAA). ms_w is the row they were stored with. */
         BOOL load_ms = load_color && (keep & OGLES2_LOAD_MS) && c->ms.size && c->ms_filled && c->ms_w == bprow / 4 &&
@@ -436,7 +444,7 @@ BOOL ogles2_vc4_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *
                     return FALSE;
                 }
             }
-            if (load_color && !load_ms)
+            if (load_color && !load_ms && !shown)
                 CopyMem((APTR)ctx->display.base, c->shadow.cpu, len);
             t->color.bus = c->shadow.bus;
             c->copy_to[c->build] = ctx->display.base;
@@ -444,6 +452,8 @@ BOOL ogles2_vc4_job_build(struct OGLES2Context *ctx, const struct OGLES2Target *
         }
         t->color.tiling = VC4_TILING_RASTER;
         t->color.format = VC4_COLOR_RGBA8888;
+        t->color_load_bus = shown ? ogles2_vc4_bus(shown) : 0;
+        t->color_load_raster = 1;
         t->store = VC4_COLOR;
         if (ctx->job_clear_color)
             t->clear |= VC4_COLOR;
@@ -510,6 +520,18 @@ int ogles2_vc4_job_bin(struct OGLES2Context *ctx, const struct OGLES2Target *tg)
         if (vc4_job_render_wait(x, RENDER_TIMEOUT_US) < 0)
             return OGLES2_WAIT_TIMED_OUT;
     }
+    /* With one screen buffer nobody looks at the render after the swap till the
+     * program's next flush: a binning that may run out of memory (1.5 MB before
+     * the first request) is waited for, else a program that draws one large
+     * frame and waits for its user never has it finished (m6_vsync way 14,
+     * 2026-12-30). With more buffers the flip task looks (render_done). */
+    if (c->bin_work > BIN_WORK_LARGE && !ogles2_display_flips_on_task(&ctx->display)) {
+        struct vc4_job *j = &c->job[c->build];
+        c->stopped = j;
+        if (vc4_job_bin(j, BIN_TIMEOUT_US) < 0)
+            return j->out_of_overflow ? OGLES2_WAIT_ERROR : OGLES2_WAIT_TIMED_OUT;
+        return OGLES2_WAIT_OK;
+    }
     /* The last: started, not waited for. job_render follows at once and its
      * render list waits for the binner on the GPU (WAIT_ON_SEMAPHORE after
      * the binning list's INCREMENT_SEMAPHORE, DEVELOPMENT_PLAN §7.7), so the
@@ -532,16 +554,46 @@ UBYTE ogles2_vc4_job_render(struct OGLES2Context *ctx)
     running_copy_len = c->copy_len[c->build];
     running_copy_from = c->shadow.cpu;
     vc4_job_render_start(running);
+    unfinished = running;
     return running_frame;
+}
+
+/* The frame goes into the context's buffer, and the CPU copies it (wait_render). */
+BOOL ogles2_vc4_job_copies(struct OGLES2Context *ctx)
+{
+    struct vc4_ctx *c = VC4_CTX(ctx);
+    return !c->fbo && c->copy_to[c->build] != 0;
+}
+
+/* From the flip task (backend.h). A frame that is not the last one started
+ * has finished: one job at a time. The binner of one still running gets the
+ * memory it asks for here too, so that a program that waits for something
+ * else after its swap has its picture finished and shown. */
+BOOL ogles2_vc4_render_done(UBYTE frame)
+{
+    BOOL done;
+    Forbid();
+    done = !unfinished || frame != running_frame || vc4_job_render_poll(unfinished);
+    Permit();
+    return done;
 }
 
 int ogles2_vc4_wait_render(UBYTE frame)
 {
     struct vc4_job *j = running;
-    if (!j || frame != running_frame)
-        return OGLES2_WAIT_OK; /* waited for already */
+    int r;
+    if (!j || frame != running_frame) {
+        /* Waited for already; or another task is at it (job.c's take_gpu):
+         * until the GPU is done with it, that task reports what went wrong. */
+        uint64_t t0 = vc4_os_time_us();
+        while (!ogles2_vc4_render_done(frame) && vc4_os_time_us() - t0 < RENDER_TIMEOUT_US)
+            ;
+        return OGLES2_WAIT_OK;
+    }
     running = 0;
-    if (vc4_job_render_wait(j, RENDER_TIMEOUT_US) < 0)
+    r = vc4_job_render_wait(j, RENDER_TIMEOUT_US);
+    unfinished = 0;
+    if (r < 0)
         return OGLES2_WAIT_TIMED_OUT;
     if (running_copy_to) {
         /* The frame from the context's buffer into the display's bitmap

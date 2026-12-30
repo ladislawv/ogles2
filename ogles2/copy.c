@@ -103,7 +103,7 @@ BOOL ogles2_copy_gpu(struct OGLES2Context *ctx, struct OGLES2Texture *t, int k, 
             return FALSE;
         ogles2_job_flush(ctx, FALSE);
         ogles2_job_finish(ctx);
-        ogles2_display_ready(d, TRUE); /* screen buffers: the one drawn into, with its picture */
+        ogles2_display_ready(d, TRUE, FALSE); /* screen buffers: the one drawn into, with its picture */
         if (!ogles2_display_lock(d))
             return FALSE;
         /* GL's row y is the bitmap's row height - 1 - y. The GPU draws into

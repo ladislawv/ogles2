@@ -40,6 +40,9 @@ void vc4_os_free(struct vc4_mem *m);
 void vc4_os_flush(const void *p, uint32_t n);
 void vc4_os_invalidate(const void *p, uint32_t n);
 uint64_t vc4_os_time_us(void);
+/* No other task of the machine runs in between (short stretches only). */
+void vc4_os_forbid(void);
+void vc4_os_permit(void);
 void vc4_os_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 /* os_amiga.c: each log line goes to the program (ogles2.library, a test):
  * it defines this. */

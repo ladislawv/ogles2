@@ -3080,12 +3080,42 @@ since the Pi 4 card can say nothing about them.
   `scene_draw` 51.2 and 38.5 (`ogles2-perf-1-20261230-012429`): most of what this library gains in Quake III.
 - **Owed runs, done:** Quake III with `r_swapInterval 1`, destroyed 27.9 fps, preserved 12.6 (three buffers); `boing2026 TOUR` right after the
   regression packages in one session, beta 3's archive (`beta-20261230-014522`): every example ran, linked from `shaders/`, freed its
-  memory; the crash of 2026-12-15 did not come back. The packages in that session passed again.
-- **Found, old, not begun: three screen buffers cost the Pi 3 a quarter of Quake III's speed,** and take away what this library gained
-  (the owner's own setting, `ENV:OGLES2/Buffers 3`): 27.9 fps without vsync, beta 3 27.8. The program waits 8 to 10 ms a frame for the render, 15 us
-  with one buffer, where the render overlaps the next frame's CPU work. Preserved, the CPU copies the shown picture into each frame's buffer,
-  44 ms at 640x480: 12.6 fps, beta 3 12.5. To look at: the render left to the flip task to wait for, and that copy done by the GPU.
-- **Step 9 is done but for the short check on the Pi 4 card** (shared code was touched: `texture.c`); then the merge into `ogles2pi3-beta`.
+  memory; the crash of 2026-12-15 did not come back. The packages in that session passed again. (Corrected the same day: the library was the
+  new one, not beta 3's; see the next item.)
+- **A library left in memory (2026-12-30):** from 01:14 to 08:40 every run used one build of the new library, whatever was uploaded: a
+  small test program (`ms2`) had ended without closing it. Not affected: the table above (each log there has its own library's `init` line) and
+  the packages (the same code). Affected: "beta 3" with three buffers and in the tour. A check before a comparison: `Avail FLUSH`,
+  then `Version ogles2.library FULL` must not show the test's 1.99; and each run's log must name the build.
+- **Three screen buffers at one buffer's speed on the Pi 3 (2026-12-30, the owner's request; the owner's own setting is
+  `ENV:OGLES2/Buffers 3`).** Quake III `four`, 640x480, fps, ARM 1,200 MHz, `throttled 0x0`:
+
+  | Three buffers | Beta 3 | New, before this | Now |
+  |---|---|---|---|
+  | colour destroyed | 26.0 | 27.8 | 34.9, 34.8, 35.2 |
+  | colour preserved | 12.1 | - | 34.5, 34.5, 34.6, 34.6 |
+  | `r_swapInterval 1`, destroyed; preserved | - | 27.9; 12.6 | 34.7; 34.6 |
+
+  (one buffer: 36.4, 36.6 before, 36.2 to 36.6 now; gears within 1 %.) Two causes. (1) `aglSwapBuffers` waited 8 to 10 ms a frame for the render, since VC4 had no
+  `render_done`: now it has (`ogles2_vc4_render_done`), and the flip task waits, as on the Pi 4. A frame that the CPU copies into the bitmap (a
+  new buffer's first, not on 16 bytes) is waited for in the flush, the bitmap still locked (`job_copies`). (2) A preserved
+  picture was copied by the CPU into the next buffer, 44 ms: now the frame's first job loads its colour from the buffer it is in
+  (`loads_shown`, `sb_from_base`, `color_load_bus`), once that buffer has been flipped (its first flip moves it) and unless
+  `glReadPixels` or `glCopyTex*` comes first. The Pi 4 still copies.
+  - **`m6_vsync` ways 13 and 14, new:** a picture that grows over 120 frames without a clear, with one, two and three buffers and 4x MSAA, every
+    pixel right, 111 of 121 frames loaded by the GPU; and a large frame on display though the program calls nothing after its swap.
+  - **Way 14 found an old fault of one buffer** (since the binning is not waited for, 1.4-beta): a frame whose tile lists outgrow the first 1.5 MB
+    stopped until the program's next flush, for ever in a program that draws once and waits. The flip task answers the binner now
+    (`vc4_job_render_poll`); without it a job that may be that large (`bin_work`: 64 bytes a draw, 2 a vertex, over 1 MB) waits for its
+    binning, as before 1.4.
+  - **Tried and taken back:** the 8 MB of overflow memory given whole at the start. `m4_stress 100000` hung every time: the binner
+    uses only about the first 2 MB of a chunk (100,000 draws take five chunks of 512 KB, and stop in one of 4 or 8 MB). 16 chunks of 512 KB stay.
+  - `ogles2_vc4_wait_render`, when another task is already waiting for the same render (two programs), came back at once; it waits now.
+  - **Packages with the final code, none failed:** m1-5 70, m1-9 26, m2-4 152, m4-1 193, m5-1 269, m6-6 403, m6-8 129, m6-9 33 (`WAYS=0`), m6-10 259,
+    m7-2 127, m7-3 113, m7-4 137, m7-5 170, m7-6 36, m7-9 31, m8-1 12, m10-1 124, m11-1 96, p5-1 33 (its ten "FAILED": the missing `mesa_mipmap.ppm`, as
+    before); m2-5 13 of 14 pictures, `Orientation` as before. dEQP not run again (it does not go through the screen buffers).
+  - The station left the network at about 10:34 before a Quake III run had begun (nothing of it was on the disk), as on 2026-12-15;
+    why is not known. Four such runs after its restart were clean.
+- **Step 9 is done but for the short check on the Pi 4 card** (shared code was touched: `texture.c`, and `display.c`, `frame.c`, `job.c` for the three buffers: `m6-9` too); then the merge into `ogles2pi3-beta`.
 
 ### 11.5 Not coming over
 

@@ -58,6 +58,9 @@ void vc4_mem_write(struct vc4_mem *m, uint32_t off, const void *src, uint32_t le
  * BPOS). One block, which must lie in one 256 MB segment (the binner keeps
  * the top four address bits: Linux's vc4_validate.c). */
 #define TALLOC_EXTRA (1u << 20)
+/* Not larger chunks: the binner uses only the first 2 MB or so of one, and stops
+ * for the next (measured 2026-12-30: 100,000 draws, which take 5 chunks of 512 KB,
+ * stopped in one of 8 MB, and in one of 4 MB). */
 #define OVERFLOW_CHUNKS 16 /* each binner out-of-memory request gets the next: 8 MB in all */
 #ifndef OVERFLOW_SIZE
 #define OVERFLOW_SIZE (512u << 10)

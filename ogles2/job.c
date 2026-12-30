@@ -479,10 +479,11 @@ BOOL ogles2_job_flush(struct OGLES2Context *ctx, BOOL frame_end)
     defer = may_defer(ctx, fb != 0);
     /* Screen buffers (display.c): the one this job writes off the display
      * first, and with a preserved colour the shown picture copied into it
-     * if the job loads its colour; before the submission lock, so nobody
-     * waits for the display behind this program. */
+     * if the job loads its colour (or left for the job to load); before the
+     * submission lock, so nobody waits for the display behind this program. */
     if (!fb)
-        ogles2_display_ready(&ctx->display, !ctx->job_clear_color && !(ctx->job_noload & OGLES2_DISCARD_COLOR));
+        ogles2_display_ready(&ctx->display, !ctx->job_clear_color && !(ctx->job_noload & OGLES2_DISCARD_COLOR),
+                             TRUE);
     if (!v3d_gpu_lock(gpu, GPU_LOCK_TIMEOUT_MS)) {
         drop = "the GPU stayed busy (another program holds the submission lock)";
         goto out;
@@ -526,6 +527,11 @@ BOOL ogles2_job_flush(struct OGLES2Context *ctx, BOOL frame_end)
         v3d_gpu_unlock(gpu);
         drop = "a control list overflowed";
         goto out;
+    }
+    if (!fb) {
+        ogles2_display_shown_loaded(&ctx->display);
+        if (be->job_copies && be->job_copies(ctx))
+            defer = FALSE;
     }
     t1 = ogles2_clock_us();
     ctx->sum_list += (double)(ULONG)(t1 - t0);

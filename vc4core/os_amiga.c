@@ -419,6 +419,16 @@ uint64_t vc4_os_time_us(void)
     return (uint64_t)hi << 32 | lo;
 }
 
+void vc4_os_forbid(void)
+{
+    Forbid();
+}
+
+void vc4_os_permit(void)
+{
+    Permit();
+}
+
 /* ---- the log: vc4core's C formats (%d %u %x %s, width and 0), each line
  * handed to the program's vc4_os_log_line ---- */
 

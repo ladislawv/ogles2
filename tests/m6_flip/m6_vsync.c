@@ -25,7 +25,11 @@
  *    ordinary window and back, twice, the screen put behind the Workbench and
  *    in front again; swaps with nothing drawn while auto changes the buffers;
  *    and a preserved colour's whole picture read back after each swap.
- *   usage: m6_vsync [WAYS]   (WAYS: "5678", "9", "10", "11", "12" or "all", the default)
+ *  13 checks: a picture that grows over 120 frames without a clear, a preserved
+ *    colour, with one, two and three buffers and 4x MSAA, every pixel.
+ *  14 checks: a large frame is on display though the program calls nothing
+ *    after its swap.
+ *   usage: m6_vsync [WAYS]   (WAYS: "5678", "9", "10" to "14" or "all", the default)
  */
 #include <string.h>
 #include <stdlib.h>
@@ -576,6 +580,181 @@ static void readback_check(ULONG mode)
     aglDestroyContext(ctx);
 }
 
+/* Way 13: a picture that grows over many frames, nothing cleared after the
+ * first: a rectangle a frame of one of eight colours, at a place of its own,
+ * against the same picture kept by the CPU. Each frame's first job takes the
+ * picture on from the buffer on display (on the Pi 3 the GPU loads it from
+ * there). In turn: a frame in two jobs (glFlush), one that begins with a job of
+ * a texture, one whose swap has nothing to show, the picture read back in the
+ * middle of a frame, and right after a swap. */
+static void grow_check(ULONG mode, ULONG buffers, ULONG msaa)
+{
+    static const char *const why[4] = {"in a frame", "after a swap", "in a frame's second job", "at the end"};
+    ULONG err = 0, seed = 12345;
+    void *ctx = aglCreateContextTags2(&err, OGLES2_CCT_MODEID, mode, OGLES2_CCT_PISTORM_BUFFERS, buffers,
+                                      OGLES2_CCT_PISTORM_SWAP_BEHAVIOR, OGLES2_SWAP_PRESERVED,
+                                      OGLES2_CCT_PISTORM_MSAA, msaa, TAG_DONE);
+    ULONG *px = malloc(W * H * 4), *ref = malloc(W * H * 4);
+    long wrong[4] = {0, 0, 0, 0};
+    char m[160];
+    GLuint tex = 0, fb = 0;
+    int k, i, x, y, reads = 0;
+    if (!ctx || !px || !ref) {
+        check(FALSE, "a growing picture: the context and its memory");
+        goto out;
+    }
+    aglMakeCurrent(ctx);
+    smooth = link(smooth_vs, smooth_fs);
+    glUseProgram(smooth);
+    glUniformMatrix4fv(glGetUniformLocation(smooth, "u_mvp"), 1, GL_FALSE, identity);
+    glViewport(0, 0, W, H);
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 64, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+    glGenFramebuffers(1, &fb);
+    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glClearColor(0, 0, 1, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    for (i = 0; i < W * H; i++)
+        ref[i] = 0x0000ffffUL;
+    aglSwapBuffers();
+    for (k = 0; k < 120; k++) {
+        int part, parts = k % 5 == 2 ? 2 : 1, how = -1;
+        if (k % 7 == 3) {
+            glBindFramebuffer(GL_FRAMEBUFFER, fb);
+            glClearColor(0, 1, 0, 1);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        }
+        if (k % 11 == 5)
+            aglSwapBuffers(); /* nothing drawn: the picture stays */
+        for (part = 0; part < parts; part++) {
+            int rx, ry, rw, rh, c;
+            GLfloat v[12];
+            seed = seed * 1103515245UL + 12345;
+            rx = (int)(seed >> 8) % (W - 100);
+            seed = seed * 1103515245UL + 12345;
+            ry = (int)(seed >> 8) % (H - 90);
+            seed = seed * 1103515245UL + 12345;
+            rw = 5 + (int)(seed >> 8) % 95;
+            rh = 5 + (int)(seed >> 16) % 85;
+            c = (int)(seed >> 25) & 7;
+            v[0] = v[6] = (GLfloat)rx / W * 2 - 1;
+            v[3] = v[9] = (GLfloat)(rx + rw) / W * 2 - 1;
+            v[1] = v[4] = (GLfloat)ry / H * 2 - 1;
+            v[7] = v[10] = (GLfloat)(ry + rh) / H * 2 - 1;
+            v[2] = v[5] = v[8] = v[11] = 0;
+            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, v);
+            glEnableVertexAttribArray(0);
+            glDisableVertexAttribArray(1);
+            glVertexAttrib4f(1, (GLfloat)(c & 1), (GLfloat)(c >> 1 & 1), (GLfloat)(c >> 2), 1);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            for (y = ry; y < ry + rh; y++)
+                for (x = rx; x < rx + rw; x++)
+                    ref[y * W + x] = (c & 1 ? 0xff000000UL : 0) | (c & 2 ? 0xff0000UL : 0) | (c & 4 ? 0xff00UL : 0) |
+                                     0xffUL;
+            if (part + 1 < parts)
+                glFlush();
+        }
+        if (k % 13 == 4)
+            how = parts == 2 ? 2 : 0;
+        if (how < 0)
+            aglSwapBuffers();
+        if (k % 17 == 6 && how < 0)
+            how = 1;
+        if (k == 119)
+            how = 3;
+        if (how >= 0) {
+            long bad = 0;
+            memset(px, 0x55, W * H * 4);
+            glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, px);
+            for (i = 0; i < W * H; i++)
+                bad += (px[i] | 0xffUL) != ref[i];
+            wrong[how] += bad;
+            reads++;
+            if (how == 0 || how == 2)
+                aglSwapBuffers();
+        }
+    }
+    sprintf(m, "%lu buffers, %lux MSAA: a picture of 120 frames kept, read %d times (pixels wrong: %ld %s, %ld %s, %ld %s, "
+            "%ld %s)", (unsigned long)buffers, (unsigned long)msaa, reads, wrong[0], why[0], wrong[1], why[1], wrong[2],
+            why[2], wrong[3], why[3]);
+    check(!wrong[0] && !wrong[1] && !wrong[2] && !wrong[3] && glGetError() == GL_NO_ERROR, m);
+    glDeleteFramebuffers(1, &fb);
+    glDeleteTextures(1, &tex);
+    glDeleteProgram(smooth);
+out:
+    free(px);
+    free(ref);
+    if (ctx)
+        aglDestroyContext(ctx);
+}
+
+/* Way 14: a frame of many small triangles (a Pi 3's binner asks for more
+ * memory in the middle of it), a green rectangle last, and after its swap no
+ * call of the library: a program that waits for its user. The rectangle must
+ * be on display a second later. */
+#define SMALL 20000 /* triangles a draw */
+static void alone_check(ULONG mode, ULONG buffers)
+{
+    void *ctx = open_ctx_tags(mode, FALSE, buffers, OGLES2_SWAP_DESTROYED);
+    struct Window *win = 0;
+    GLfloat *v = malloc(SMALL * 9 * sizeof(GLfloat));
+    char m[96];
+    GLuint b = 0;
+    int k, i;
+    BOOL ok = TRUE;
+    if (!ctx || !v) {
+        check(FALSE, "a frame alone: the context and its memory");
+        free(v);
+        if (ctx)
+            aglDestroyContext(ctx);
+        return;
+    }
+    aglSetParamsTags2(OGLES2_CCT_PISTORM_GET_WINDOW, (ULONG)&win, TAG_DONE);
+    for (i = 0; i < SMALL; i++) {
+        GLfloat x = (GLfloat)(i % 200) / 100 - 1, y = (GLfloat)(i / 200) / 50 - 1;
+        GLfloat *p = v + i * 9;
+        p[0] = x; p[1] = y; p[2] = 0;
+        p[3] = x + 0.008f; p[4] = y; p[5] = 0;
+        p[6] = x; p[7] = y + 0.012f; p[8] = 0;
+    }
+    glGenBuffers(1, &b);
+    glBindBuffer(GL_ARRAY_BUFFER, b);
+    glBufferData(GL_ARRAY_BUFFER, SMALL * 9 * sizeof(GLfloat), v, GL_STATIC_DRAW);
+    for (k = 0; k < 6; k++) { /* each buffer flipped, twice where there are three */
+        glClearColor(1, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        aglSwapBuffers();
+    }
+    for (k = 0; k < 3; k++) {
+        glClearColor(0, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, 0);
+        glEnableVertexAttribArray(0);
+        glDisableVertexAttribArray(1);
+        glVertexAttrib4f(1, 0, 0, 1, 1);
+        for (i = 0; i < 40; i++)
+            glDrawArrays(GL_TRIANGLES, 0, SMALL * 3);
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(100 + k * 100, 100, 50, 50);
+        glClearColor(0, 1, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glDisable(GL_SCISSOR_TEST);
+        aglSwapBuffers();
+        Delay(50);
+        ok &= win != 0 && shown_is(win->WScreen, 125 + k * 100, H - 125, 0, 255, 0);
+    }
+    sprintf(m, "%lu buffer(s): a large frame shown with no call after its swap, 3 times", (unsigned long)buffers);
+    check(ok && glGetError() == GL_NO_ERROR, m);
+    glDeleteBuffers(1, &b);
+    glDeleteProgram(smooth);
+    free(v);
+    aglDestroyContext(ctx);
+}
+
 static BOOL wanted(const char *ways, const char *w)
 {
     return !ways || !strcmp(ways, "all") || strstr(ways, w) != 0;
@@ -644,6 +823,17 @@ int main(int argc, char **argv)
         window_check(mode, "3");
         window_check(mode, "auto");
         readback_check(mode);
+    }
+    if (wanted(ways, "13")) {
+        grow_check(mode, 3, 0);
+        grow_check(mode, 2, 0);
+        grow_check(mode, 1, 0);
+        grow_check(mode, 3, 4);
+        grow_check(mode, 2, 4);
+    }
+    if (wanted(ways, "14")) {
+        alone_check(mode, 3);
+        alone_check(mode, 1);
     }
     CloseDevice(&treq.tr_node);
     OGLES2Close();

@@ -31,6 +31,8 @@ void vc4_mem_free(struct vc4_mem *m) { free(m->cpu); memset(m, 0, sizeof(*m)); }
 void vc4_os_flush(const void *p, uint32_t n) { (void)p; (void)n; }
 void vc4_os_log(const char *fmt, ...) { (void)fmt; }
 uint64_t vc4_os_time_us(void) { return 0; }
+void vc4_os_forbid(void) {}
+void vc4_os_permit(void) {}
 uint32_t vc4_os_read(uint32_t r) { (void)r; return 0; }
 void vc4_os_write(uint32_t r, uint32_t v) { (void)r; (void)v; }
 uint32_t vc4_read(uint32_t r) { (void)r; return 0; }

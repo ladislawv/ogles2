@@ -26,17 +26,17 @@ void ogles2_aglSwapBuffers(struct OGLES2Context *ctx)
     /* Screen buffers (OGLES2_CCT_PISTORM_BUFFERS, display.c): the frame
      * goes to the flip task, which waits for its render and shows it with
      * ChangeScreenBuffer at the refresh (its own wait: no other), while
-     * this task builds the next frame. The render waited for here where
-     * the task cannot ask whether it is done (VC4), for a preserved colour
-     * (the next frame copies the picture), and without the task (the
-     * flip made here). Else vsync on a screen of our own, or the one a
+     * this task builds the next frame. The render waited for here for a
+     * preserved colour the CPU copies into the next frame's buffer, and
+     * without the task (the flip made here). Else vsync on a screen of our own, or the one a
      * window is all of: the frame goes out at the refresh (display.c). */
     flip = ctx->display.nbuf > 1;
     if (!flip && ctx->display.vsync && (ctx->display.own_screen || ctx->display.direct))
         ogles2_display_wait_refresh(&ctx->display);
     ogles2_job_flush(ctx, TRUE);
     if (flip) {
-        if (ctx->swap_preserve || !ogles2_backend->render_done || !ogles2_display_flips_on_task(&ctx->display))
+        if ((ctx->swap_preserve && !ogles2_display_shown_stays(&ctx->display)) ||
+            !ogles2_display_flips_on_task(&ctx->display))
             ogles2_job_finish(ctx);
         ogles2_display_flip(&ctx->display, ctx->swap_preserve, ctx->pend, ctx->pend_frame);
     }

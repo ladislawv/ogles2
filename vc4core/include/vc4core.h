@@ -301,6 +301,11 @@ int vc4_job_bin(struct vc4_job *job, uint32_t timeout_us);
 void vc4_job_bin_start(struct vc4_job *job);
 void vc4_job_render_start(struct vc4_job *job);
 int vc4_job_render_wait(struct vc4_job *job, uint32_t timeout_us);
+/* Between the two: 1 if the render has finished, else 0, without waiting; the
+ * binner's out-of-memory requests are served as in the wait. For another task
+ * than the one that waits, under vc4_os_forbid and only while the job is on
+ * the core (the display's flip task). */
+int vc4_job_render_poll(struct vc4_job *job);
 
 /* ---- textures (tiling.c) ---- */
 

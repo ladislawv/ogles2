@@ -1112,6 +1112,7 @@ BOOL ogles2_vc4_draw(struct OGLES2Context *ctx, const struct OGLES2DrawCall *dc)
             goto nomem;
     }
     c->has_draws = TRUE;
+    c->bin_work += 64 + 2 * (ULONG)(el ? el->count : dc->count);
     return TRUE;
 
 nomem:
