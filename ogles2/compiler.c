@@ -198,6 +198,41 @@ BOOL ogles2_compiler_installed(void)
     return ogles2_compiler_id() != 0;
 }
 
+/* The compiler's execute bit, set if it is missing: files copied to the Amiga
+ * from a PC or unpacked there often lose it, and the Shell then refuses to run
+ * them. Looked at before the start, not after a failed one: SystemTagList with
+ * SYS_Asynch succeeds once the Shell runs, so the refusal is never seen here,
+ * only START_TICKS of silence. FALSE: missing, and it cannot be set (a
+ * write-protected volume). In fib_Protection the bit SET means not executable. */
+static BOOL make_executable(void)
+{
+    struct Process *me = (struct Process *)FindTask(0);
+    struct FileInfoBlock *fib;
+    APTR win = me->pr_WindowPtr;
+    BPTR lock;
+    LONG prot = 0; /* not readable here: the start is tried as it is */
+    BOOL ok = TRUE;
+    me->pr_WindowPtr = (APTR)-1; /* no "volume is write protected" requester */
+    if ((fib = AllocDosObject(DOS_FIB, 0))) {
+        if ((lock = Lock((STRPTR)compiler_path, ACCESS_READ))) {
+            if (Examine(lock, fib))
+                prot = fib->fib_Protection;
+            UnLock(lock);
+        }
+        FreeDosObject(DOS_FIB, fib);
+    }
+    if (prot & FIBF_EXECUTE) {
+        ok = SetProtection((STRPTR)compiler_path, prot & ~FIBF_EXECUTE) != 0;
+        if (ok)
+            ogles2_log("compiler: %s had no execute bit: set", (ULONG)compiler_path);
+        else
+            ogles2_log("compiler: %s has no execute bit and it could not be set (DOS error %ld)",
+                       (ULONG)compiler_path, IoErr());
+    }
+    me->pr_WindowPtr = win;
+    return ok;
+}
+
 static BOOL start_server(void)
 {
     struct TagItem tags[6];
@@ -205,6 +240,8 @@ static BOOL start_server(void)
     BPTR in, out;
     LONG rc, t;
     if (!ogles2_compiler_id()) /* finds the compiler (compiler_path) */
+        return FALSE;
+    if (!make_executable())
         return FALSE;
     ogles2_format(cmd, sizeof(cmd), "\"%s\" SERVER", (ULONG)compiler_path);
     in = Open((STRPTR) "NIL:", MODE_OLDFILE);

@@ -1,0 +1,23 @@
+; Run-Old - the installed library (without the fix), compiler without its execute bit
+FailAt 21
+Assign EXB: ""
+Avail FLUSH >NIL:
+MakeDir EXB:cache2
+MakeDir EXB:binold
+Copy EXB:bin/m1_draw EXB:binold/ CLONE
+Assign OGLES2Cache: EXB:cache2
+SetEnv OGLES2/LogFile EXB:results/old.log
+Protect LIBS:v3dglslc -e
+List LIBS:v3dglslc
+CD EXB:binold
+Date
+m1_draw WINDOW >EXB:results/old.txt
+Date
+List LIBS:v3dglslc
+CD EXB:
+UnSetEnv OGLES2/LogFile
+Assign OGLES2Cache:
+Avail FLUSH >NIL:
+Protect LIBS:v3dglslc rwed
+List LIBS:v3dglslc
+Assign EXB:

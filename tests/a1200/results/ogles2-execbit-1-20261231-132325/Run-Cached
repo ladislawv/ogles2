@@ -1,0 +1,12 @@
+FailAt 21
+Assign EXB: ""
+Avail FLUSH >NIL:
+Assign OGLES2Cache: EXB:cache1
+SetEnv OGLES2/LogFile EXB:results/cached.log
+CD EXB:bin
+m1_draw WINDOW QUICK >EXB:results/cached.txt
+CD EXB:
+UnSetEnv OGLES2/LogFile
+Assign OGLES2Cache:
+Avail FLUSH >NIL:
+Assign EXB:

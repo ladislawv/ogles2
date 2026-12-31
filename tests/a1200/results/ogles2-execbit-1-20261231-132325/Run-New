@@ -1,0 +1,27 @@
+; Run-New - library 1.99 with the fix, compiler without its execute bit
+FailAt 21
+Assign EXB: ""
+Avail FLUSH >NIL:
+MakeDir EXB:results
+MakeDir EXB:cache1
+Assign OGLES2Cache: EXB:cache1
+SetEnv OGLES2/LogFile EXB:results/new.log
+Echo "== before"
+List LIBS:v3dglslc
+Protect LIBS:v3dglslc rwda
+Echo "== execute bit removed, archive bit added"
+List LIBS:v3dglslc
+Echo "ogles2: a window with triangles opens, each picture about 1 s"
+CD EXB:bin
+Date
+m1_draw WINDOW >EXB:results/new.txt
+Date
+Echo "== after"
+List LIBS:v3dglslc
+List EXB:cache1 ALL
+CD EXB:
+UnSetEnv OGLES2/LogFile
+Assign OGLES2Cache:
+Avail FLUSH >NIL:
+Protect LIBS:v3dglslc rwed
+Assign EXB:

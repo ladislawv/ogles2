@@ -1315,6 +1315,14 @@ first full one for both cards (PD12).
 
 **Next, in order:**
 1. Reports about 1.5, as they come.
+   - **The compiler without its execute bit (fixed 2026-12-31, not released):** `v3dglslc` copied to the Amiga by hand
+     can lose the bit, and the Shell then refuses it. The library did not see that (`SystemTagList` with `SYS_Asynch` succeeds once the Shell
+     runs) and waited 60 s for each compile. `start_server` (`ogles2/compiler.c`) now looks at the bit before each start and
+     sets it, the other bits kept; if it cannot (a write-protected volume) the compile fails at once and the log says why. For 1.5 as
+     released: `Protect LIBS:v3dglslc +e`. **Run on the A1200 (Pi 4 card, `ogles2-execbit-1-20261231-132325`), the bit removed, the cache empty,
+     `m1_draw WINDOW`:** without the fix three waits of 60 s and the link failed; with it the bit set, the archive bit kept, compiled, the
+     pictures right (its memory check fails by 30 MB there; it passes with the program cached, no compiler started). Not
+     tried: a write-protected volume.
 2. **The station's `LIBS:`** has a library 1.5 of 2026-12-10 ("1.5-beta2") and a compiler of 2026-12-02: 1.5 can be installed there then
    (`Execute Install-ogles2 ALL`). Until then test with a library built as 1.99 (CONTRIBUTING.md, "Traps").
 3. **P7: into `ogles2`, done by the owner's word (2026-12-30):** `ogles2`'s `main` took over this work (26daa58, release 1.5, published there
