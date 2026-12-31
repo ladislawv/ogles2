@@ -1324,7 +1324,7 @@ first full one for both cards (PD12).
      pictures right (its memory check fails by 30 MB there; it passes with the program cached, no compiler started). Not
      tried: a write-protected volume. **1.5's archives in `release/dist/` built
      again with it the same day, the name and version kept (the owner's decision):** the library's date, 31.12.2026, tells them from the first
-     ones (tag `v1.5`). They pack `v3dglslc` with
+     ones (26daa58); the tag `v1.5` and GitHub's release have the new ones since that day. They pack `v3dglslc` with
      Unix's execute permission now, as the examples since 1.3.2 (a precaution: the station's LhA gives it `e` from the first archives too).
      The packed library itself has not run on the Amiga.
 2. **The station's `LIBS:`** has a library 1.5 of 2026-12-10 ("1.5-beta2") and a compiler of 2026-12-02: 1.5 can be installed there then
