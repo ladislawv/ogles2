@@ -87,6 +87,7 @@ text "$HERE/ReadMe" "$R/ReadMe"
 text "$HERE/Install-ogles2" "$R/Install-ogles2"
 cp "$B/ogles2.library" "$R/Libs/"
 cp "$V/v3dglslc.stripped" "$R/Libs/v3dglslc"
+chmod 755 "$R/Libs/v3dglslc" # a program: some unarchivers make Unix's x AmigaDOS's e (as the examples, 1.3.2)
 cp "$B/cmd/OGLES2Log" "$R/C/"
 $TC/bin/m68k-amigaos-strip "$R/C/OGLES2Log"
 

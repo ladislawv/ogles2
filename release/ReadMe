@@ -85,6 +85,11 @@ Fixed:
 - Vsync on a Pi 4 skipped a refresh now and then; other tasks run now
   while a program waits for it.
 - An ETC1 level given anew after a draw stayed the old one.
+- The shader compiler can lose its execute bit when it is copied to the
+  Amiga by hand; each compile then waited a minute and failed. The
+  library sets the bit now. (New in the 1.5 of 31.12.2026: the first
+  archives of 1.5, of 30.12.2026, lack it; the library's date tells
+  them apart, see 2.)
 
 Changed, to know about:
 - After aglSwapBuffers the picture in a window or on a screen is
